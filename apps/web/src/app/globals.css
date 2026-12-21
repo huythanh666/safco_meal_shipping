@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+:root {
+  --safco-forest: #115D3F;
+  --safco-forest-dark: #0D4A32;
+  --safco-leaf: #72AC48;
+  --safco-leaf-dark: #5C9334;
+  --safco-mint-bg: #F3F9F4;
+  --safco-mint-soft: #E6F4EA;
+  --safco-border: #D5E8DA;
+  --safco-ink: #16281F;
+}
+
+body {
+  background-color: #F7FAF8;
+  color: var(--safco-ink);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.safco-gradient {
+  background: linear-gradient(135deg, #115D3F 0%, #1B7A4E 55%, #72AC48 100%);
+}
+
+.safco-card {
+  background: #ffffff;
+  border: 1px solid #E2EEE5;
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px rgba(17, 93, 63, 0.04);
+}

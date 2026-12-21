@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.next-dev/
+dist/
+build/
+.env
+*.log
+.DS_Store
+coverage/
+load-tests/results/

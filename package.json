@@ -1,0 +1,26 @@
+{
+  "name": "safco-meal-shipping",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SAFCO Fine Foods - Web dat com & giao hang (Next.js + NestJS + PostgreSQL + Redis)",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c green,cyan \"npm run dev --workspace=apps/api\" \"npm run dev --workspace=apps/web\"",
+    "start": "concurrently -n API,WEB -c green,cyan \"npm run start:prod --workspace=apps/api\" \"npm run start --workspace=apps/web\"",
+    "dev:api": "npm run start:dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "prisma:generate": "npm run prisma:generate --workspace=apps/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace=apps/api",
+    "prisma:seed": "npm run prisma:seed --workspace=apps/api",
+    "test:api": "npm run test --workspace=apps/api",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
