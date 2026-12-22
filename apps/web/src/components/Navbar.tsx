@@ -187,7 +187,7 @@ export function Navbar() {
       {mobileOpen && (
         <div className="md:hidden border-t border-[#DCECE0] bg-white px-4 py-3 space-y-1.5 shadow-lg">
           <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
-            Đặt cơm nhanh (1 màn hình)
+            Đặt cơm nhanh
           </Link>
           <Link href="/menu" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
             <UtensilsCrossed className="w-4 h-4 text-[#115D3F]" /> Thực đơn chi tiết

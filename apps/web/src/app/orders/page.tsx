@@ -165,7 +165,7 @@ export default function OrderHistoryPage() {
               {user ? 'Chưa có đơn hàng nào' : 'Nhập SĐT đặt món để xem đơn hàng của bạn'}
             </p>
             <Link href="/" className="text-sm font-bold text-[#115D3F] hover:underline">
-              Đặt suất ăn ngay trên 1 màn hình
+              Đặt suất ăn dinh dưỡng ngay
             </Link>
           </div>
         ) : (

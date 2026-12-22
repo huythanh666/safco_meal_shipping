@@ -500,12 +500,12 @@ export default function SingleScreenOrderHomePage() {
       <section className="safco-gradient text-white">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="space-y-0.5">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#C5F29E]">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#C5F29E]">
               <HeartPulse className="w-3.5 h-3.5" />
-              Đặt cơm Bệnh viện · Không cần đăng nhập · Chỉ cần SĐT
+              SAFCO FINE FOODS · SUẤT ĂN DINH DƯỠNG CHUẨN SẠCH
             </div>
             <h1 className="text-lg sm:text-2xl font-extrabold leading-snug">
-              Chọn phần ăn & Đặt ngay trên 1 màn hình
+              Bữa ăn ấm nóng, trọn vị yêu thương
             </h1>
           </div>
 
