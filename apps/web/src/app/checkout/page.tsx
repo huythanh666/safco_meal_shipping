@@ -8,9 +8,11 @@ import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { useAuth, useCart } from '@/components/Providers';
 import { apiFetch, apiFetchWithMeta, formatVND } from '@/lib/api';
+import { saveGuestOrderRef } from '@/lib/guestOrders';
 import { Branch, Order, PaymentMethod } from '@/lib/types';
 
 const DELIVERY_SLOTS = [
+  'Giao ngay / Sớm nhất',
   '11:00 - 11:30 (Trưa sớm)',
   '11:30 - 12:00 (Giờ trưa cao điểm)',
   '12:00 - 12:30 (Trưa muộn)',
@@ -39,7 +41,7 @@ export default function CheckoutPage() {
   const [receiverName, setReceiverName] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [deliverySlot, setDeliverySlot] = useState(DELIVERY_SLOTS[1]);
+  const [deliverySlot, setDeliverySlot] = useState(DELIVERY_SLOTS[0]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [note, setNote] = useState('');
 
@@ -109,17 +111,19 @@ export default function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    if (!user) {
-      router.push('/login');
+    setError('');
+    setReplayNotice('');
+
+    const cleanPhone = receiverPhone.replace(/\s+/g, '').trim();
+    if (cleanPhone.length < 9) {
+      setError('Vui lòng nhập số điện thoại hợp lệ (tối thiểu 9 chữ số).');
       return;
     }
 
-    setError('');
-    setReplayNotice('');
     setSubmitting(true);
-
     try {
-      const { data: order, headers } = await apiFetchWithMeta<Order>('/orders', {
+      const endpoint = user ? '/orders' : '/orders/guest';
+      const { data: order, headers } = await apiFetchWithMeta<Order>(endpoint, {
         method: 'POST',
         headers: {
           'Idempotency-Key': idempotencyKeyRef.current,
@@ -131,9 +135,9 @@ export default function CheckoutPage() {
             quantity: i.quantity,
             note: i.note,
           })),
-          receiverName,
-          receiverPhone,
-          deliveryAddress,
+          receiverName: receiverName.trim() || undefined,
+          receiverPhone: cleanPhone,
+          deliveryAddress: deliveryAddress.trim() || undefined,
           deliverySlot,
           paymentMethod,
           promoCode: appliedPromo?.code || undefined,
@@ -145,8 +149,22 @@ export default function CheckoutPage() {
         setReplayNotice('Hệ thống đã phát hiện yêu cầu trùng và giữ nguyên đơn hàng duy nhất.');
       }
 
+      if (!user && order.guestAccessToken) {
+        saveGuestOrderRef({
+          id: order.id,
+          orderCode: order.orderCode,
+          guestAccessToken: order.guestAccessToken,
+          phone: cleanPhone,
+          totalAmount: order.totalAmount,
+          createdAt: order.createdAt,
+        });
+      }
+
       clearCart();
-      router.push(`/orders/${order.id}`);
+      const tokenQuery = order.guestAccessToken
+        ? `?token=${encodeURIComponent(order.guestAccessToken)}`
+        : '';
+      router.push(`/orders/${order.id}${tokenQuery}`);
     } catch (err: any) {
       setError(err.message || 'Không thể đặt hàng, vui lòng thử lại');
       if (err.status === 409) {
@@ -162,7 +180,7 @@ export default function CheckoutPage() {
     return (
       <div className="min-h-screen flex flex-col">
         <Navbar />
-        <main className="flex-1 p-10 text-center text-slate-500">Đang kiểm tra phiên đăng nhập...</main>
+        <main className="flex-1 p-10 text-center text-slate-500">Đang tải thông tin thanh toán...</main>
       </div>
     );
   }
@@ -172,35 +190,27 @@ export default function CheckoutPage() {
       <Navbar />
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#115D3F]">
-            Thanh toán đơn hàng
-          </h1>
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#115D3F]">
+              Thanh toán đơn hàng
+            </h1>
+            {!user && (
+              <p className="text-xs text-[#5C9334] font-semibold mt-0.5">
+                Không cần đăng nhập — chỉ bắt buộc nhập Số điện thoại
+              </p>
+            )}
+          </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F4EA] text-[#115D3F] text-xs font-semibold">
             <Lock className="w-3.5 h-3.5" />
             Chống trùng đơn: {idempotencyKeyDisplay.slice(0, 8)}...
           </div>
         </div>
 
-        {!user ? (
-          <div className="safco-card p-8 text-center space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">
-              Vui lòng đăng nhập để hoàn tất đặt cơm
-            </h2>
-            <p className="text-sm text-slate-500">
-              Giỏ hàng của bạn vẫn được lưu an toàn trong trình duyệt.
-            </p>
-            <Link
-              href="/login"
-              className="inline-block px-6 py-3 rounded-xl bg-[#115D3F] text-white font-bold text-sm"
-            >
-              Đi đến trang Đăng nhập
-            </Link>
-          </div>
-        ) : items.length === 0 ? (
+        {items.length === 0 ? (
           <div className="safco-card p-8 text-center space-y-3">
             <p className="font-bold text-slate-800">Chưa có món ăn trong giỏ hàng.</p>
-            <Link href="/menu" className="text-sm font-bold text-[#115D3F] hover:underline">
-              Quay lại chọn món
+            <Link href="/" className="text-sm font-bold text-[#115D3F] hover:underline">
+              Quay lại chọn món ngay
             </Link>
           </div>
         ) : (
@@ -219,10 +229,9 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Branch Selection (every order belongs to a branch) */}
               <div className="safco-card p-5 space-y-3">
                 <h2 className="font-extrabold text-lg text-[#115D3F] flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-[#72AC48]" /> 1. Chọn Bếp / Chi nhánh xử lý
+                  <Building2 className="w-5 h-5 text-[#72AC48]" /> 1. Chọn Bếp phục vụ (Không bắt buộc)
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {branches.map((b) => (
@@ -241,16 +250,15 @@ export default function CheckoutPage() {
                     >
                       <p className="font-bold text-xs text-[#115D3F]">{b.code}</p>
                       <p className="font-semibold text-sm text-slate-900 mt-0.5">{b.name}</p>
-                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{b.address}</p>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className="safco-card p-5 space-y-4">
-                <h2 className="font-extrabold text-lg text-[#115D3F]">2. Thông tin nhận hàng</h2>
+                <h2 className="font-extrabold text-lg text-[#115D3F]">2. Thông tin nhận món</h2>
 
-                {user.addresses && user.addresses.length > 0 && (
+                {user?.addresses && user.addresses.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {user.addresses.map((addr) => (
                       <button
@@ -271,43 +279,45 @@ export default function CheckoutPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Người nhận
+                    <label className="block text-sm font-bold text-[#115D3F] mb-1">
+                      Số điện thoại <span className="text-red-600">* Bắt buộc</span>
                     </label>
                     <input
+                      type="tel"
+                      inputMode="tel"
                       required
-                      value={receiverName}
-                      onChange={(e) => setReceiverName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#115D3F]"
+                      value={receiverPhone}
+                      onChange={(e) => setReceiverPhone(e.target.value)}
+                      placeholder="VD: 0909 123 456"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#B8DEC4] focus:outline-none focus:border-[#115D3F] font-bold"
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Số điện thoại
+                      Người nhận <span className="text-xs text-slate-400">(Không bắt buộc)</span>
                     </label>
                     <input
-                      required
-                      value={receiverPhone}
-                      onChange={(e) => setReceiverPhone(e.target.value)}
+                      value={receiverName}
+                      onChange={(e) => setReceiverName(e.target.value)}
+                      placeholder="Bệnh nhân / Người nhà"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#115D3F]"
                     />
                   </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Địa chỉ giao cơm chi tiết
+                    Khoa / Phòng / Giường hoặc Địa chỉ <span className="text-xs text-slate-400">(Không bắt buộc)</span>
                   </label>
                   <input
-                    required
                     value={deliveryAddress}
                     onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Số nhà, tầng, tòa nhà, tên đường..."
+                    placeholder="VD: Khoa Nội - Phòng 302 - Giường 4..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#115D3F]"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Khung giờ nhận món
+                    Khung giờ nhận món <span className="text-xs text-slate-400">(Không bắt buộc)</span>
                   </label>
                   <select
                     value={deliverySlot}
@@ -323,13 +333,13 @@ export default function CheckoutPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Ghi chú giao hàng
+                    Ghi chú chế độ ăn / giao hàng <span className="text-xs text-slate-400">(Không bắt buộc)</span>
                   </label>
                   <textarea
                     rows={2}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="VD: Gọi khi đến sảnh, xin thêm tương ớt..."
+                    placeholder="VD: Ít muối, cháo loãng, gọi khi đến cổng..."
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-[#115D3F]"
                   />
                 </div>
@@ -342,7 +352,7 @@ export default function CheckoutPage() {
                     {
                       id: 'COD' as PaymentMethod,
                       title: 'Tiền mặt (COD)',
-                      desc: 'Thanh toán trực tiếp cho Shipper',
+                      desc: 'Trả trực tiếp khi nhận cơm',
                     },
                     {
                       id: 'BANK_TRANSFER' as PaymentMethod,
@@ -352,7 +362,7 @@ export default function CheckoutPage() {
                     {
                       id: 'SAFCO_WALLET' as PaymentMethod,
                       title: 'Ví nội bộ SAFCO',
-                      desc: 'Trừ hạn mức suất ăn nhân viên',
+                      desc: 'Trừ hạn mức suất ăn',
                     },
                   ].map((m) => (
                     <button
@@ -394,10 +404,9 @@ export default function CheckoutPage() {
                   ))}
                 </div>
 
-                {/* Promo Code */}
                 <div className="space-y-1.5 pt-2 border-t border-slate-100">
                   <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
-                    <Tag className="w-3.5 h-3.5 text-[#72AC48]" /> Mã khuyến mãi (VD: SAFCO10K, GIAM10)
+                    <Tag className="w-3.5 h-3.5 text-[#72AC48]" /> Mã khuyến mãi (VD: SAFCO10K)
                   </label>
                   <div className="flex gap-2">
                     <input

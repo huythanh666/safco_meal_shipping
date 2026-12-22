@@ -21,6 +21,7 @@ function MenuListingContent() {
   const [search, setSearch] = useState(initialSearch);
   const [sort, setSort] = useState('featured');
   const [cacheHeader, setCacheHeader] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(12);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -31,11 +32,12 @@ function MenuListingContent() {
 
   useEffect(() => {
     setLoading(true);
+    setVisibleCount(12);
     const params = new URLSearchParams();
     if (selectedCat !== 'all') params.set('category', selectedCat);
     if (search.trim()) params.set('search', search.trim());
     if (sort) params.set('sort', sort);
-    params.set('limit', '48');
+    params.set('limit', '100');
 
     apiFetchWithMeta<{ items: Food[] }>(`/menu/foods?${params.toString()}`)
       .then(({ data, headers }) => {
@@ -97,11 +99,11 @@ function MenuListingContent() {
         </select>
       </div>
 
-      {/* Category Pills */}
-      <div className="flex flex-wrap gap-2">
+      {/* Category Pills - Swipeable on mobile */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         <button
           onClick={() => selectCategory('all')}
-          className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+          className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
             selectedCat === 'all'
               ? 'bg-[#115D3F] text-white'
               : 'bg-white border border-[#DCECE0] text-slate-700 hover:bg-[#F2F9F4]'
@@ -113,7 +115,7 @@ function MenuListingContent() {
           <button
             key={cat.id}
             onClick={() => selectCategory(cat.slug)}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors flex items-center gap-1.5 ${
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 ${
               selectedCat === cat.slug
                 ? 'bg-[#115D3F] text-white'
                 : 'bg-white border border-[#DCECE0] text-slate-700 hover:bg-[#F2F9F4]'
@@ -127,9 +129,9 @@ function MenuListingContent() {
 
       {/* Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {[...Array(8)].map((_, i) => (
-            <div key={i} className="safco-card h-80 animate-pulse bg-emerald-50/50" />
+            <div key={i} className="safco-card h-64 animate-pulse bg-emerald-50/50" />
           ))}
         </div>
       ) : foods.length === 0 ? (
@@ -138,10 +140,23 @@ function MenuListingContent() {
           <p className="text-sm text-slate-500">Hãy thử từ khóa khác hoặc chọn tất cả danh mục.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {foods.map((food) => (
-            <FoodCard key={food.id} food={food} />
-          ))}
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {foods.slice(0, visibleCount).map((food) => (
+              <FoodCard key={food.id} food={food} />
+            ))}
+          </div>
+          {foods.length > visibleCount && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 12)}
+                className="px-6 py-3 rounded-xl border-2 border-[#115D3F] bg-white text-[#115D3F] hover:bg-[#E6F4EA] font-bold text-sm"
+              >
+                Xem thêm {Math.min(12, foods.length - visibleCount)} món (còn {foods.length - visibleCount})
+              </button>
+            </div>
+          )}
         </div>
       )}
     </main>

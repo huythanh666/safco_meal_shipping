@@ -137,15 +137,15 @@ export default function FoodDetailPage() {
                     <button
                       type="button"
                       onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      className="p-2.5 hover:bg-slate-100"
+                      className="w-11 h-11 flex items-center justify-center hover:bg-slate-100"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
-                    <span className="px-4 font-bold text-sm">{quantity}</span>
+                    <span className="px-4 font-bold text-base">{quantity}</span>
                     <button
                       type="button"
                       onClick={() => setQuantity((q) => Math.min(Math.max(1, food.stock), q + 1))}
-                      className="p-2.5 hover:bg-slate-100"
+                      className="w-11 h-11 flex items-center justify-center hover:bg-slate-100"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -160,7 +160,7 @@ export default function FoodDetailPage() {
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="VD: Ít cơm, không hành, để riêng nước chấm..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#115D3F]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#115D3F] min-h-[44px]"
                   />
                 </div>
 
@@ -169,7 +169,7 @@ export default function FoodDetailPage() {
                     type="button"
                     disabled={food.stock <= 0 || !food.isAvailable}
                     onClick={() => handleAdd(false)}
-                    className="py-3 px-4 rounded-xl border-2 border-[#115D3F] text-[#115D3F] hover:bg-[#E6F4EA] font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
+                    className="py-3 px-4 rounded-xl border-2 border-[#115D3F] text-[#115D3F] hover:bg-[#E6F4EA] font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-40 min-h-[48px]"
                   >
                     {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
                     {added ? 'Đã thêm vào giỏ' : 'Thêm vào giỏ hàng'}
@@ -178,7 +178,7 @@ export default function FoodDetailPage() {
                     type="button"
                     disabled={food.stock <= 0 || !food.isAvailable}
                     onClick={() => handleAdd(true)}
-                    className="py-3 px-4 rounded-xl bg-[#115D3F] hover:bg-[#0D4A32] text-white font-bold text-sm transition-colors disabled:opacity-40"
+                    className="py-3 px-4 rounded-xl bg-[#115D3F] hover:bg-[#0D4A32] text-white font-bold text-sm transition-colors disabled:opacity-40 min-h-[48px]"
                   >
                     Đặt món ngay
                   </button>

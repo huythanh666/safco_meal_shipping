@@ -152,7 +152,7 @@ export default function ShipperDeliveryDetailPage() {
                 <button
                   onClick={handlePickup}
                   disabled={submitting}
-                  className="w-full py-3 rounded-xl bg-[#72AC48] hover:bg-[#5C9334] text-white font-bold text-sm flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-xl bg-[#72AC48] hover:bg-[#5C9334] text-white font-bold text-sm flex items-center justify-center gap-2 min-h-[48px]"
                 >
                   <Truck className="w-4 h-4" />
                   {submitting ? 'Đang cập nhật...' : 'Xác nhận đã lấy món & Bắt đầu giao'}
@@ -176,7 +176,7 @@ export default function ShipperDeliveryDetailPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-3 rounded-xl bg-[#115D3F] hover:bg-[#0D4A32] text-white font-bold text-sm flex items-center justify-center gap-2"
+                    className="w-full py-3.5 rounded-xl bg-[#115D3F] hover:bg-[#0D4A32] text-white font-bold text-sm flex items-center justify-center gap-2 min-h-[48px]"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     {submitting ? 'Đang hoàn tất...' : 'Xác nhận đã giao thành công'}

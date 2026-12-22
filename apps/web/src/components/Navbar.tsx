@@ -40,12 +40,12 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCECE0]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3 shrink-0">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <Link href="/" className="flex items-center gap-2.5 shrink-0">
           <img
             src="/images/logo_safco.png"
             alt="SAFCO Fine Foods"
-            className="h-10 w-auto object-contain"
+            className="h-8 sm:h-10 w-auto object-contain"
           />
           <div className="hidden sm:block border-l border-[#DCECE0] pl-3">
             <p className="text-xs font-bold tracking-wider uppercase text-[#115D3F]">
@@ -60,16 +60,14 @@ export function Navbar() {
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-1">
           <Link href="/" className={navLinkCls('/')}>
-            Trang chủ
+            Đặt cơm nhanh
           </Link>
           <Link href="/menu" className={navLinkCls('/menu')}>
             Thực đơn
           </Link>
-          {user && (user.role === 'CUSTOMER' || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') && (
-            <Link href="/orders" className={navLinkCls('/orders')}>
-              Đơn của tôi
-            </Link>
-          )}
+          <Link href="/orders" className={navLinkCls('/orders')}>
+            {user ? 'Đơn của tôi' : 'Tra cứu đơn'}
+          </Link>
           {user?.role === 'SUPER_ADMIN' && (
             <Link
               href="/admin/executive"
@@ -118,10 +116,19 @@ export function Navbar() {
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          {/* Quick Lookup Button directly visible on Mobile */}
+          <Link
+            href="/orders"
+            className="md:hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[#DCECE0] bg-white text-[#115D3F] text-xs font-bold min-h-[40px]"
+          >
+            <ClipboardList className="w-4 h-4" />
+            <span>Tra cứu</span>
+          </Link>
+
           <Link
             href="/cart"
-            className="relative flex items-center gap-2 px-3 py-2 rounded-xl border border-[#D5E8DA] bg-[#F5FBF6] text-[#115D3F] hover:bg-[#E6F4EA] transition-colors"
+            className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-[#D5E8DA] bg-[#F5FBF6] text-[#115D3F] hover:bg-[#E6F4EA] transition-colors min-h-[40px]"
           >
             <ShoppingBag className="w-4 h-4" />
             <span className="text-sm font-semibold hidden sm:inline">Giỏ hàng</span>
@@ -168,7 +175,8 @@ export function Navbar() {
 
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden p-2 rounded-lg text-[#115D3F] hover:bg-[#E6F4EA]"
+            aria-label="Mở menu"
+            className="md:hidden p-2 rounded-xl text-[#115D3F] hover:bg-[#E6F4EA] min-w-[40px] min-h-[40px] flex items-center justify-center"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <MenuIcon className="w-5 h-5" />}
           </button>
@@ -177,46 +185,44 @@ export function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#DCECE0] bg-white px-4 py-3 space-y-1">
-          <Link href="/" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-[#F2F9F4]">
-            Trang chủ
+        <div className="md:hidden border-t border-[#DCECE0] bg-white px-4 py-3 space-y-1.5 shadow-lg">
+          <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
+            Đặt cơm nhanh (1 màn hình)
           </Link>
-          <Link href="/menu" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-[#F2F9F4]">
-            <UtensilsCrossed className="w-4 h-4 text-[#115D3F]" /> Thực đơn
+          <Link href="/menu" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
+            <UtensilsCrossed className="w-4 h-4 text-[#115D3F]" /> Thực đơn chi tiết
           </Link>
-          {user && (
-            <Link href="/orders" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-[#F2F9F4]">
-              <ClipboardList className="w-4 h-4 text-[#115D3F]" /> Lịch sử đơn hàng
-            </Link>
-          )}
+          <Link href="/orders" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
+            <ClipboardList className="w-4 h-4 text-[#115D3F]" /> {user ? 'Lịch sử đơn hàng' : 'Tra cứu đơn theo SĐT'}
+          </Link>
           {user?.role === 'SUPER_ADMIN' && (
-            <Link href="/admin/executive" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-[#115D3F] bg-[#E6F4EA]">
+            <Link href="/admin/executive" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold text-[#115D3F] bg-[#E6F4EA]">
               <BarChart3 className="w-4 h-4" /> Giám Đốc (Toàn hệ thống)
             </Link>
           )}
           {user?.role === 'ADMIN' && (
-            <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-[#115D3F] bg-[#E6F4EA]">
+            <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold text-[#115D3F] bg-[#E6F4EA]">
               <LayoutDashboard className="w-4 h-4" /> Quản lý Chi nhánh
             </Link>
           )}
           {user?.role === 'ACCOUNTANT' && (
-            <Link href="/accountant" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-[#115D3F] bg-[#E6F4EA]">
+            <Link href="/accountant" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold text-[#115D3F] bg-[#E6F4EA]">
               <Receipt className="w-4 h-4" /> Cổng Kế Toán
             </Link>
           )}
           {user?.role === 'KITCHEN_STAFF' && (
-            <Link href="/kitchen" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-[#115D3F] bg-[#E6F4EA]">
+            <Link href="/kitchen" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold text-[#115D3F] bg-[#E6F4EA]">
               <ChefHat className="w-4 h-4" /> Màn hình Bếp
             </Link>
           )}
           {user?.role === 'SHIPPER' && (
-            <Link href="/shipper" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-[#115D3F] bg-[#E6F4EA]">
+            <Link href="/shipper" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold text-[#115D3F] bg-[#E6F4EA]">
               <Truck className="w-4 h-4" /> Khu vực Shipper
             </Link>
           )}
           {user ? (
             <>
-              <Link href="/profile" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-[#F2F9F4]">
+              <Link href="/profile" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
                 <UserIcon className="w-4 h-4 text-[#115D3F]" /> Tài khoản ({user.fullName})
               </Link>
               <button
@@ -224,14 +230,14 @@ export function Navbar() {
                   setMobileOpen(false);
                   handleLogout();
                 }}
-                className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50"
+                className="w-full text-left flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50"
               >
                 <LogOut className="w-4 h-4" /> Đăng xuất
               </button>
             </>
           ) : (
-            <Link href="/login" onClick={() => setMobileOpen(false)} className="block text-center mt-2 px-4 py-2 rounded-xl bg-[#115D3F] text-white text-sm font-semibold">
-              Đăng nhập / Đăng ký
+            <Link href="/login" onClick={() => setMobileOpen(false)} className="block text-center mt-2 px-4 py-3 rounded-xl bg-[#115D3F] text-white text-sm font-bold">
+              Đăng nhập nhân viên / khách
             </Link>
           )}
         </div>

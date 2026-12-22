@@ -17,6 +17,7 @@ import {
   RoleCode,
   ShipperStatus,
 } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { AuditService } from '../common/audit.module';
 import { AuthUser } from '../common/auth-guards';
 import { PrismaService } from '../prisma/prisma.module';
@@ -102,7 +103,11 @@ export class OrdersService {
     };
   }
 
-  private sanitizeOrderForRole(order: any, canSeeFinancialCost: boolean) {
+  private sanitizeOrderForRole(
+    order: any,
+    canSeeFinancialCost: boolean,
+    includeGuestToken = false,
+  ) {
     if (!order) return order;
     const base = {
       ...order,
@@ -129,6 +134,9 @@ export class OrdersService {
     if (!canSeeFinancialCost) {
       delete base.cogsTotal;
     }
+    if (!includeGuestToken) {
+      delete base.guestAccessToken;
+    }
     return base;
   }
 
@@ -140,13 +148,19 @@ export class OrdersService {
     );
   }
 
-  async createOrder(userId: string, idempotencyKey: string, dto: CreateOrderDto) {
+  async createOrder(userId: string | null, idempotencyKey: string, dto: CreateOrderDto) {
     if (!idempotencyKey || idempotencyKey.trim().length < 8) {
       throw new BadRequestException('Thiếu header Idempotency-Key hợp lệ (tối thiểu 8 ký tự)');
     }
     const cleanKey = idempotencyKey.trim();
-    const cacheKey = `idempotency:order:${userId}:${cleanKey}`;
-    const lockKey = `idempotency:lock:${userId}:${cleanKey}`;
+    const normalizedPhone = dto.receiverPhone.replace(/\s+/g, '').trim();
+    if (normalizedPhone.length < 9) {
+      throw new BadRequestException('Số điện thoại tối thiểu 9 chữ số');
+    }
+
+    const requesterKey = userId ? `user:${userId}` : `guest:${normalizedPhone}`;
+    const cacheKey = `idempotency:order:${requesterKey}:${cleanKey}`;
+    const lockKey = `idempotency:lock:${requesterKey}:${cleanKey}`;
 
     const cachedOrder = await this.redis.getJson<Record<string, unknown>>(cacheKey);
     if (cachedOrder) {
@@ -166,16 +180,15 @@ export class OrdersService {
 
     try {
       const existingInDb = await this.prisma.order.findUnique({
-        where: { userId_idempotencyKey: { userId, idempotencyKey: cleanKey } },
+        where: { requesterKey_idempotencyKey: { requesterKey, idempotencyKey: cleanKey } },
         include: this.getOrderInclude(),
       });
       if (existingInDb) {
-        const safe = this.sanitizeOrderForRole(existingInDb, false);
+        const safe = this.sanitizeOrderForRole(existingInDb, false, !userId);
         await this.redis.setJson(cacheKey, safe, this.IDEMPOTENCY_CACHE_TTL);
         return { order: safe, idempotentReplay: true };
       }
 
-      // Resolve branchId (every order MUST belong to a branch)
       let branchId = dto.branchId;
       if (branchId) {
         const branch = await this.prisma.branch.findFirst({
@@ -203,6 +216,13 @@ export class OrdersService {
         }
       }
       const sortedProductIds = [...qtyByFoodId.keys()].sort();
+
+      const receiverName = dto.receiverName?.trim() || 'Bệnh nhân / Khách hàng';
+      const deliveryAddress =
+        dto.deliveryAddress?.trim() || 'Giao tại bệnh viện (Liên hệ SĐT)';
+      const deliverySlot = dto.deliverySlot?.trim() || 'Giao ngay / Sớm nhất';
+      const paymentMethod = dto.paymentMethod || PaymentMethod.COD;
+      const guestAccessToken = userId ? null : randomUUID();
 
       const createdOrder = await this.prisma.$transaction(
         async (tx) => {
@@ -276,7 +296,6 @@ export class OrdersService {
             }
           }
 
-          // Apply promotion if provided
           let promotionId: string | null = null;
           let discountAmount = 0;
           if (dto.promoCode?.trim()) {
@@ -302,14 +321,16 @@ export class OrdersService {
           const totalAmount = Math.max(0, subtotal + shippingFee - discountAmount);
 
           const isInstantPaid =
-            dto.paymentMethod === PaymentMethod.BANK_TRANSFER ||
-            dto.paymentMethod === PaymentMethod.SAFCO_WALLET;
+            paymentMethod === PaymentMethod.BANK_TRANSFER ||
+            paymentMethod === PaymentMethod.SAFCO_WALLET;
 
           const order = await tx.order.create({
             data: {
               orderCode: this.generateOrderCode(),
               branchId: branchId!,
-              userId,
+              userId: userId ?? null,
+              requesterKey,
+              guestAccessToken,
               promotionId,
               idempotencyKey: cleanKey,
               status: OrderStatus.PENDING,
@@ -318,10 +339,10 @@ export class OrdersService {
               discountAmount,
               totalAmount,
               cogsTotal,
-              receiverName: dto.receiverName.trim(),
-              receiverPhone: dto.receiverPhone.trim(),
-              deliveryAddress: dto.deliveryAddress.trim(),
-              deliverySlot: dto.deliverySlot.trim(),
+              receiverName,
+              receiverPhone: normalizedPhone,
+              deliveryAddress,
+              deliverySlot,
               note: dto.note?.trim() || null,
               items: {
                 create: preparedItems.map((i) => ({
@@ -336,7 +357,7 @@ export class OrdersService {
               },
               payment: {
                 create: {
-                  method: dto.paymentMethod,
+                  method: paymentMethod,
                   status: isInstantPaid ? PaymentStatus.PAID : PaymentStatus.UNPAID,
                   amount: totalAmount,
                   transactionRef: isInstantPaid ? `PAY-${Date.now()}` : null,
@@ -346,8 +367,10 @@ export class OrdersService {
               statusHistory: {
                 create: {
                   toStatus: OrderStatus.PENDING,
-                  changedById: userId,
-                  note: 'Khách hàng tạo đơn hàng mới',
+                  changedById: userId ?? null,
+                  note: userId
+                    ? 'Khách hàng tạo đơn hàng mới'
+                    : 'Bệnh nhân / Khách đặt đơn nhanh (không cần đăng nhập)',
                 },
               },
               inventoryTransactions: {
@@ -383,13 +406,17 @@ export class OrdersService {
       await this.audit.log({
         userId,
         branchId,
-        action: 'ORDER_CREATED',
+        action: userId ? 'ORDER_CREATED' : 'GUEST_ORDER_CREATED',
         entityType: 'Order',
         entityId: createdOrder.id,
-        metadata: { orderCode: createdOrder.orderCode, totalAmount: createdOrder.totalAmount },
+        metadata: {
+          orderCode: createdOrder.orderCode,
+          totalAmount: createdOrder.totalAmount,
+          receiverPhone: normalizedPhone,
+        },
       });
 
-      const safeOrder = this.sanitizeOrderForRole(createdOrder, false);
+      const safeOrder = this.sanitizeOrderForRole(createdOrder, false, !userId);
       await this.redis.bumpMenuVersion();
       await this.redis.setJson(cacheKey, safeOrder, this.IDEMPOTENCY_CACHE_TTL);
 
@@ -400,11 +427,11 @@ export class OrdersService {
         error.code === 'P2002'
       ) {
         const existing = await this.prisma.order.findUnique({
-          where: { userId_idempotencyKey: { userId, idempotencyKey: cleanKey } },
+          where: { requesterKey_idempotencyKey: { requesterKey, idempotencyKey: cleanKey } },
           include: this.getOrderInclude(),
         });
         if (existing) {
-          const safe = this.sanitizeOrderForRole(existing, false);
+          const safe = this.sanitizeOrderForRole(existing, false, !userId);
           await this.redis.setJson(cacheKey, safe, this.IDEMPOTENCY_CACHE_TTL);
           return { order: safe, idempotentReplay: true };
         }
@@ -413,6 +440,83 @@ export class OrdersService {
     } finally {
       await this.redis.releaseLock(lockKey);
     }
+  }
+
+  async getGuestOrderDetail(orderId: string, token?: string, phone?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: this.getOrderInclude(),
+    });
+    if (!order) throw new NotFoundException('Không tìm thấy đơn hàng');
+
+    const tokenMatches = Boolean(order.guestAccessToken && token && order.guestAccessToken === token);
+    const phoneMatches = Boolean(
+      phone && order.receiverPhone.replace(/\s+/g, '') === phone.replace(/\s+/g, ''),
+    );
+
+    if (!tokenMatches && !phoneMatches) {
+      throw new ForbiddenException('Không có quyền truy cập đơn hàng này');
+    }
+
+    return this.sanitizeOrderForRole(order, false, false);
+  }
+
+  async lookupOrdersByPhone(phone: string) {
+    const cleanPhone = phone.replace(/\s+/g, '').trim();
+    if (cleanPhone.length < 9) {
+      throw new BadRequestException('Vui lòng nhập đầy đủ số điện thoại (tối thiểu 9 số)');
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where: { receiverPhone: cleanPhone },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      include: {
+        branch: { select: { id: true, code: true, name: true } },
+        items: true,
+        payment: true,
+        shipper: {
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            vehiclePlate: true,
+            vehicleBrand: true,
+            vehicleColor: true,
+          },
+        },
+      },
+    });
+
+    return orders.map((o) => this.sanitizeOrderForRole(o, false, false));
+  }
+
+  async cancelGuestOrder(
+    orderId: string,
+    verify: { token?: string; phone?: string },
+    reason?: string,
+  ) {
+    const existing = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!existing) throw new NotFoundException('Không tìm thấy đơn hàng');
+
+    const tokenMatches = Boolean(
+      existing.guestAccessToken && verify.token && existing.guestAccessToken === verify.token,
+    );
+    const phoneMatches = Boolean(
+      verify.phone &&
+        existing.receiverPhone.replace(/\s+/g, '') === verify.phone.replace(/\s+/g, ''),
+    );
+    if (!tokenMatches && !phoneMatches) {
+      throw new ForbiddenException('Xác thực số điện thoại hoặc mã đơn không khớp');
+    }
+
+    if (existing.status !== OrderStatus.PENDING && existing.status !== OrderStatus.CONFIRMED) {
+      throw new BadRequestException(
+        'Chỉ có thể hủy đơn khi bếp chưa chế biến (PENDING hoặc CONFIRMED)',
+      );
+    }
+
+    return this.executeAtomicCancel(existing.id, null, reason);
   }
 
   async getMyOrders(userId: string, status?: OrderStatus) {
@@ -457,6 +561,36 @@ export class OrdersService {
   }
 
   async cancelOrder(orderId: string, requester: AuthUser, reason?: string) {
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new NotFoundException('Không tìm thấy đơn hàng');
+
+    if (requester.role === RoleCode.CUSTOMER) {
+      if (order.userId !== requester.id) {
+        throw new ForbiddenException('Bạn không có quyền hủy đơn hàng này');
+      }
+      if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.CONFIRMED) {
+        throw new BadRequestException(
+          'Chỉ có thể hủy đơn khi bếp chưa chế biến (PENDING hoặc CONFIRMED)',
+        );
+      }
+    } else if (requester.role === RoleCode.ADMIN) {
+      if (requester.branchId && order.branchId !== requester.branchId) {
+        throw new ForbiddenException('Không thể hủy đơn của chi nhánh khác');
+      }
+    }
+
+    const cancelled = await this.executeAtomicCancel(orderId, requester.id, reason);
+    return this.sanitizeOrderForRole(
+      cancelled,
+      this.canSeeCost(requester.role, requester.permissions),
+    );
+  }
+
+  private async executeAtomicCancel(
+    orderId: string,
+    actorId: string | null,
+    reason?: string,
+  ) {
     const updatedOrder = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id: orderId },
@@ -465,23 +599,6 @@ export class OrdersService {
       if (!order) {
         throw new NotFoundException('Không tìm thấy đơn hàng');
       }
-
-      if (requester.role === RoleCode.CUSTOMER) {
-        if (order.userId !== requester.id) {
-          throw new ForbiddenException('Bạn không có quyền hủy đơn hàng này');
-        }
-        if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.CONFIRMED) {
-          throw new BadRequestException(
-            'Chỉ có thể hủy đơn khi bếp chưa chế biến (PENDING hoặc CONFIRMED)',
-          );
-        }
-      } else if (requester.role === RoleCode.ADMIN) {
-        if (requester.branchId && order.branchId !== requester.branchId) {
-          throw new ForbiddenException('Không thể hủy đơn của chi nhánh khác');
-        }
-      }
-
-      // Principle: Never hard-delete or cancel already completed orders
       if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.CANCELLED) {
         throw new BadRequestException('Đơn hàng đã hoàn thành hoặc đã hủy trước đó');
       }
@@ -520,7 +637,6 @@ export class OrdersService {
         stockMap.set(item.productId, before + item.quantity);
       }
 
-      // If already paid, create a pending refund record for Accountant
       if (order.payment && order.payment.status === PaymentStatus.PAID) {
         await tx.payment.update({
           where: { id: order.payment.id },
@@ -534,7 +650,7 @@ export class OrdersService {
             amount: order.totalAmount,
             reason: reason?.trim() || 'Hủy đơn đã thanh toán',
             status: RefundStatus.PENDING,
-            requestedById: requester.id,
+            requestedById: actorId,
           },
         });
       }
@@ -554,7 +670,7 @@ export class OrdersService {
             create: {
               fromStatus: order.status,
               toStatus: OrderStatus.CANCELLED,
-              changedById: requester.id,
+              changedById: actorId,
               note: reason?.trim() || 'Đơn hàng đã bị hủy và hoàn trả tồn kho',
             },
           },
@@ -564,7 +680,7 @@ export class OrdersService {
     });
 
     await this.audit.log({
-      userId: requester.id,
+      userId: actorId,
       branchId: updatedOrder.branchId,
       action: 'ORDER_CANCELLED',
       entityType: 'Order',
@@ -573,10 +689,7 @@ export class OrdersService {
     });
 
     await this.redis.bumpMenuVersion();
-    return this.sanitizeOrderForRole(
-      updatedOrder,
-      this.canSeeCost(requester.role, requester.permissions),
-    );
+    return updatedOrder;
   }
 
   // --- Admin & Super Admin Orders (Strict Branch Isolation for ADMIN) ---
@@ -694,7 +807,6 @@ export class OrdersService {
           ? OrderStatus.READY_FOR_PICKUP
           : order.status;
 
-      // Upsert Delivery record capturing Shipper vehicle details
       await tx.delivery.upsert({
         where: { orderId: order.id },
         update: {

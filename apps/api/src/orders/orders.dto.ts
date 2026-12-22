@@ -33,29 +33,30 @@ export class CreateOrderDto {
   branchId?: string;
 
   @IsArray()
-  @ArrayMinSize(1, { message: 'Giỏ hàng không được trống' })
+  @ArrayMinSize(1, { message: 'Vui lòng chọn ít nhất 1 phần ăn' })
   @ValidateNested({ each: true })
   @Type(() => OrderItemInputDto)
   items!: OrderItemInputDto[];
 
+  @IsOptional()
   @IsString()
-  @MinLength(2, { message: 'Vui lòng nhập tên người nhận' })
-  receiverName!: string;
+  receiverName?: string;
 
-  @IsString()
-  @MinLength(9, { message: 'Số điện thoại nhận hàng không hợp lệ' })
+  @IsString({ message: 'Vui lòng nhập số điện thoại' })
+  @MinLength(9, { message: 'Số điện thoại tối thiểu 9 chữ số' })
   receiverPhone!: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(5, { message: 'Vui lòng nhập địa chỉ giao hàng chi tiết' })
-  deliveryAddress!: string;
+  deliveryAddress?: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(2)
-  deliverySlot!: string;
+  deliverySlot?: string;
 
+  @IsOptional()
   @IsEnum(PaymentMethod)
-  paymentMethod!: PaymentMethod;
+  paymentMethod?: PaymentMethod;
 
   @IsOptional()
   @IsString()
@@ -70,6 +71,14 @@ export class CancelOrderDto {
   @IsOptional()
   @IsString()
   reason?: string;
+
+  @IsOptional()
+  @IsString()
+  token?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
 }
 
 export class UpdateOrderStatusDto {

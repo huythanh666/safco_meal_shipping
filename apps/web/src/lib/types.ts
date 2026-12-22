@@ -110,7 +110,8 @@ export interface Order {
   orderCode: string;
   branchId: string;
   branch?: { id: string; code: string; name: string; address?: string; phone?: string };
-  userId: string;
+  userId?: string | null;
+  guestAccessToken?: string | null;
   shipperId?: string | null;
   idempotencyKey: string;
   status: OrderStatus;

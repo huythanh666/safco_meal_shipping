@@ -302,35 +302,37 @@ model Promotion {
 }
 
 model Order {
-  id              String      @id @default(uuid()) @db.Uuid
-  orderCode       String      @unique @map("order_code") @db.VarChar(40)
-  branchId        String      @map("branch_id") @db.Uuid
-  userId          String      @map("user_id") @db.Uuid
-  shipperId       String?     @map("shipper_id") @db.Uuid
-  promotionId     String?     @map("promotion_id") @db.Uuid
-  idempotencyKey  String      @map("idempotency_key") @db.VarChar(120)
-  status          OrderStatus @default(PENDING)
-  subtotal        Int
-  shippingFee     Int         @default(0) @map("shipping_fee")
-  discountAmount  Int         @default(0) @map("discount_amount")
-  totalAmount     Int         @map("total_amount")
-  cogsTotal       Int         @default(0) @map("cogs_total")
-  receiverName    String      @map("receiver_name") @db.VarChar(150)
-  receiverPhone   String      @map("receiver_phone") @db.VarChar(30)
-  deliveryAddress String      @map("delivery_address") @db.VarChar(500)
-  deliverySlot    String      @map("delivery_slot") @db.VarChar(100)
-  note            String?     @db.Text
-  cancelReason    String?     @map("cancel_reason") @db.Text
-  deliveryNote    String?     @map("delivery_note") @db.Text
-  assignedAt      DateTime?   @map("assigned_at")
-  pickedUpAt      DateTime?   @map("picked_up_at")
-  deliveredAt     DateTime?   @map("delivered_at")
-  cancelledAt     DateTime?   @map("cancelled_at")
-  createdAt       DateTime    @default(now()) @map("created_at")
-  updatedAt       DateTime    @updatedAt @map("updated_at")
+  id               String      @id @default(uuid()) @db.Uuid
+  orderCode        String      @unique @map("order_code") @db.VarChar(40)
+  branchId         String      @map("branch_id") @db.Uuid
+  userId           String?     @map("user_id") @db.Uuid
+  requesterKey     String      @default("") @map("requester_key") @db.VarChar(160)
+  guestAccessToken String?     @map("guest_access_token") @db.VarChar(120)
+  shipperId        String?     @map("shipper_id") @db.Uuid
+  promotionId      String?     @map("promotion_id") @db.Uuid
+  idempotencyKey   String      @map("idempotency_key") @db.VarChar(120)
+  status           OrderStatus @default(PENDING)
+  subtotal         Int
+  shippingFee      Int         @default(0) @map("shipping_fee")
+  discountAmount   Int         @default(0) @map("discount_amount")
+  totalAmount      Int         @map("total_amount")
+  cogsTotal        Int         @default(0) @map("cogs_total")
+  receiverName     String      @map("receiver_name") @db.VarChar(150)
+  receiverPhone    String      @map("receiver_phone") @db.VarChar(30)
+  deliveryAddress  String      @map("delivery_address") @db.VarChar(500)
+  deliverySlot     String      @map("delivery_slot") @db.VarChar(100)
+  note             String?     @db.Text
+  cancelReason     String?     @map("cancel_reason") @db.Text
+  deliveryNote     String?     @map("delivery_note") @db.Text
+  assignedAt       DateTime?   @map("assigned_at")
+  pickedUpAt       DateTime?   @map("picked_up_at")
+  deliveredAt      DateTime?   @map("delivered_at")
+  cancelledAt      DateTime?   @map("cancelled_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
 
   branch                Branch                 @relation(fields: [branchId], references: [id])
-  customer              User                   @relation("CustomerOrders", fields: [userId], references: [id])
+  customer              User?                  @relation("CustomerOrders", fields: [userId], references: [id], onDelete: SetNull)
   shipper               User?                  @relation("ShipperOrders", fields: [shipperId], references: [id])
   promotion             Promotion?             @relation(fields: [promotionId], references: [id])
   items                 OrderItem[]
@@ -341,9 +343,10 @@ model Order {
   revenueRecord         RevenueRecord?
   refunds               Refund[]
 
-  @@unique([userId, idempotencyKey])
+  @@unique([requesterKey, idempotencyKey])
   @@index([branchId, status, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([receiverPhone, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
   @@index([shipperId, status, assignedAt(sort: Desc)])
   @@map("orders")

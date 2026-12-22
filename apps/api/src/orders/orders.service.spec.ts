@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import { PaymentMethod, RoleCode } from '@prisma/client';
 import { OrdersService } from './orders.service';
 
-describe('OrdersService (Idempotency, Concurrency & Branch Isolation)', () => {
+describe('OrdersService (Idempotency, Concurrency, Guest Order & Branch Isolation)', () => {
   const mockPrisma: any = {
     branch: {
       findFirst: jest.fn().mockResolvedValue({ id: 'branch-q12' }),
@@ -99,7 +99,7 @@ describe('OrdersService (Idempotency, Concurrency & Branch Isolation)', () => {
     ).rejects.toThrow(ConflictException);
 
     expect(mockRedis.releaseLock).toHaveBeenCalledWith(
-      'idempotency:lock:user-1:idem-key-99999999',
+      'idempotency:lock:user:user-1:idem-key-99999999',
     );
   });
 
@@ -150,6 +150,50 @@ describe('OrdersService (Idempotency, Concurrency & Branch Isolation)', () => {
     expect((res.order as any).cogsTotal).toBeUndefined();
     expect((res.order as any).items[0].unitCost).toBeUndefined();
     expect(mockRedis.bumpMenuVersion).toHaveBeenCalled();
+  });
+
+  it('allows guest patient order without login when only receiverPhone is provided', async () => {
+    mockRedis.getJson.mockResolvedValue(null);
+    mockRedis.acquireLock.mockResolvedValue(true);
+    mockPrisma.order.findUnique.mockResolvedValue(null);
+
+    const foodA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    let createdPayload: any = null;
+
+    mockPrisma.$transaction.mockImplementation(async (cb: any) => {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([
+          { id: foodA, name: 'Cháo Thịt Bằm', price: 40000, cost_price: 18000, stock: 10, is_available: true },
+        ]),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        order: {
+          create: jest.fn().mockImplementation(({ data }: any) => {
+            createdPayload = data;
+            return {
+              id: 'guest-order-1',
+              orderCode: data.orderCode,
+              userId: null,
+              guestAccessToken: data.guestAccessToken,
+              totalAmount: data.totalAmount,
+              cogsTotal: data.cogsTotal,
+              items: [],
+            };
+          }),
+        },
+      };
+      return cb(tx);
+    });
+
+    const res = await service.createOrder(null, 'guest-idem-123456', {
+      items: [{ foodId: foodA, quantity: 1 }],
+      receiverPhone: '0909 888 777',
+    });
+
+    expect(res.idempotentReplay).toBe(false);
+    expect(createdPayload.userId).toBeNull();
+    expect(createdPayload.requesterKey).toBe('guest:0909888777');
+    expect(createdPayload.receiverName).toBe('Bệnh nhân / Khách hàng');
+    expect((res.order as any).guestAccessToken).toBeTruthy();
   });
 
   it('prevents branch ADMIN from viewing an order belonging to another branch', async () => {

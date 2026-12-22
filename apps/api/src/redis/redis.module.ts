@@ -8,14 +8,27 @@ export class RedisService implements OnModuleDestroy {
   private isConnected = false;
 
   constructor() {
-    this.client = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT || 6379),
-      password: process.env.REDIS_PASSWORD || undefined,
+    const commonOpts = {
       maxRetriesPerRequest: 2,
       enableOfflineQueue: false,
-      retryStrategy: (times) => Math.min(times * 200, 2000),
-    });
+      retryStrategy: (times: number) => Math.min(times * 200, 2000),
+    };
+
+    const redisUrl = process.env.REDIS_URL?.trim();
+    if (redisUrl) {
+      this.client = new Redis(redisUrl, {
+        ...commonOpts,
+        ...(redisUrl.startsWith('rediss://') ? { tls: {} } : {}),
+      });
+    } else {
+      this.client = new Redis({
+        host: process.env.REDIS_HOST || 'localhost',
+        port: Number(process.env.REDIS_PORT || 6379),
+        password: process.env.REDIS_PASSWORD || undefined,
+        ...(process.env.REDIS_TLS === 'true' ? { tls: {} } : {}),
+        ...commonOpts,
+      });
+    }
 
     this.client.on('ready', () => {
       this.isConnected = true;
@@ -84,7 +97,7 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async acquireLock(key: string, ttlSeconds: number): Promise<boolean> {
-    if (!this.isConnected) return true; // Fall back to DB unique constraint if Redis is down
+    if (!this.isConnected) return true;
     try {
       const res = await this.client.set(key, 'LOCKED', 'EX', ttlSeconds, 'NX');
       return res === 'OK';
@@ -102,7 +115,11 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
-  async checkRateLimit(identifier: string, limit: number, windowSeconds: number): Promise<{ allowed: boolean; remaining: number }> {
+  async checkRateLimit(
+    identifier: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<{ allowed: boolean; remaining: number }> {
     if (!this.isConnected) return { allowed: true, remaining: limit };
     try {
       const key = `ratelimit:${identifier}`;
