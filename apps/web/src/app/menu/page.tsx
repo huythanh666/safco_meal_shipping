@@ -2,11 +2,15 @@
 
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { Search, Zap } from 'lucide-react';
+import { Loader2, RefreshCw, Search } from 'lucide-react';
 import { FoodCard } from '@/components/FoodCard';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
-import { apiFetch, apiFetchWithMeta } from '@/lib/api';
+import {
+  apiFetch,
+  fetchWithWakeupRetry,
+  readMenuCache,
+} from '@/lib/api';
 import { Category, Food } from '@/lib/types';
 
 function MenuListingContent() {
@@ -20,33 +24,71 @@ function MenuListingContent() {
   const [selectedCat, setSelectedCat] = useState(initialCat);
   const [search, setSearch] = useState(initialSearch);
   const [sort, setSort] = useState('featured');
-  const [cacheHeader, setCacheHeader] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
   const [loading, setLoading] = useState(true);
+  const [wakeupAttempt, setWakeupAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
-    apiFetch<Category[]>('/menu/categories')
-      .then(setCategories)
+    const cached = readMenuCache();
+    if (cached) {
+      setCategories((prev) => (prev.length ? prev : cached.categories));
+      setFoods((prev) => (prev.length ? prev : cached.foods));
+      setLoading(false);
+    }
+
+    const controller = new AbortController();
+    fetchWithWakeupRetry(
+      () => apiFetch<Category[]>('/menu/categories', { signal: controller.signal }),
+      { signal: controller.signal },
+    )
+      .then((cats) => {
+        if (!controller.signal.aborted) setCategories(cats);
+      })
       .catch(() => undefined);
-  }, []);
+
+    return () => controller.abort();
+  }, [reloadNonce]);
 
   useEffect(() => {
-    setLoading(true);
+    const controller = new AbortController();
+    setLoadFailed(false);
+    setWakeupAttempt(0);
+    if (foods.length === 0) setLoading(true);
     setVisibleCount(12);
+
     const params = new URLSearchParams();
     if (selectedCat !== 'all') params.set('category', selectedCat);
     if (search.trim()) params.set('search', search.trim());
     if (sort) params.set('sort', sort);
     params.set('limit', '100');
 
-    apiFetchWithMeta<{ items: Food[] }>(`/menu/foods?${params.toString()}`)
-      .then(({ data, headers }) => {
+    fetchWithWakeupRetry(
+      () =>
+        apiFetch<{ items: Food[] }>(`/menu/foods?${params.toString()}`, {
+          signal: controller.signal,
+        }),
+      {
+        signal: controller.signal,
+        onRetry: (attempt) => setWakeupAttempt(attempt),
+      },
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
         setFoods(data.items);
-        setCacheHeader(headers.get('X-Cache'));
+        setWakeupAttempt(0);
       })
-      .catch(() => setFoods([]))
-      .finally(() => setLoading(false));
-  }, [selectedCat, search, sort]);
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        setLoadFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [selectedCat, search, sort, reloadNonce]);
 
   const selectCategory = (slug: string) => {
     setSelectedCat(slug);
@@ -64,16 +106,9 @@ function MenuListingContent() {
             Danh sách món ăn SAFCO
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Thực đơn được cache qua Redis giúp tải siêu nhanh dưới tải cao
+            Thực đơn dinh dưỡng chế biến mới mỗi ngày, chuẩn sạch an toàn
           </p>
         </div>
-
-        {cacheHeader && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E6F4EA] text-[#115D3F] border border-[#B8DEC4] self-start">
-            <Zap className="w-3.5 h-3.5 text-[#72AC48]" />
-            Redis Cache: {cacheHeader}
-          </span>
-        )}
       </div>
 
       {/* Filter & Search Bar */}
@@ -127,12 +162,40 @@ function MenuListingContent() {
         ))}
       </div>
 
+      {wakeupAttempt > 0 && foods.length > 0 && (
+        <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2 font-medium">
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          Đang đánh thức máy chủ bếp để cập nhật danh sách món mới nhất (lượt {wakeupAttempt})...
+        </div>
+      )}
+
       {/* Grid */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="safco-card h-64 animate-pulse bg-emerald-50/50" />
-          ))}
+        <div className="space-y-4">
+          {wakeupAttempt > 0 && (
+            <div className="safco-card p-4 bg-emerald-50/70 border-[#B8DEC4] flex items-center gap-2.5 text-sm text-[#115D3F] font-semibold">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              Máy chủ bếp SAFCO đang khởi động lại (lần thử {wakeupAttempt}/18)...
+            </div>
+          )}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="safco-card h-64 animate-pulse bg-emerald-50/50" />
+            ))}
+          </div>
+        </div>
+      ) : foods.length === 0 && loadFailed ? (
+        <div className="safco-card p-12 text-center space-y-3">
+          <p className="font-bold text-slate-800">Máy chủ bếp đang khởi động chậm hơn dự kiến</p>
+          <p className="text-sm text-slate-500">Bấm thử lại để kết nối ngay với bếp SAFCO.</p>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#115D3F] text-white text-xs font-bold hover:bg-[#0D4A32]"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Thử tải lại ngay
+          </button>
         </div>
       ) : foods.length === 0 ? (
         <div className="safco-card p-12 text-center space-y-2">

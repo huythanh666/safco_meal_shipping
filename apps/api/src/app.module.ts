@@ -10,6 +10,18 @@ import { RedisModule, RedisService } from './redis/redis.module';
 import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
 
+@Controller('ping')
+export class PingController {
+  @Get()
+  ping() {
+    return {
+      ok: true,
+      service: 'safco-meal-shipping-api',
+      timestamp: new Date().toISOString(),
+    };
+  }
+}
+
 @Controller('health')
 export class HealthController {
   constructor(
@@ -49,7 +61,7 @@ export class HealthController {
     UsersModule,
     ReportsModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, PingController],
   providers: [
     {
       provide: APP_GUARD,

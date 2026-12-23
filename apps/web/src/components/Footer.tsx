@@ -38,7 +38,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-white/10 py-4 text-center text-xs text-emerald-100/70">
-        © {new Date().getFullYear()} SAFCO Fine Foods · Next.js + NestJS + PostgreSQL + Redis
+        © {new Date().getFullYear()} SAFCO Fine Foods · Bữa ăn chuẩn sạch mỗi ngày
       </div>
     </footer>
   );

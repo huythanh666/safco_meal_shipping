@@ -121,7 +121,7 @@ export default function AdminFoodsPage() {
     });
     setShowCreate(false);
     setForm((p) => ({ ...p, name: '', description: '', ingredients: '' }));
-    setNotice('Đã thêm món ăn mới và cập nhật Redis Cache.');
+    setNotice('Đã thêm món ăn mới vào thực đơn.');
     loadData();
   };
 
@@ -259,7 +259,7 @@ export default function AdminFoodsPage() {
   return (
     <AdminShell
       title="Quản lý món ăn, danh mục & Khuyến mãi"
-      subtitle="Thêm, sửa, xóa món ăn, danh mục, khuyến mãi và tự động làm mới Redis Cache"
+      subtitle="Thêm, sửa, xóa món ăn, danh mục và chương trình khuyến mãi"
       actions={
         <div className="flex flex-wrap gap-2">
           <button

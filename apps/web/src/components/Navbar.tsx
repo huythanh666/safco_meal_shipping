@@ -39,7 +39,7 @@ export function Navbar() {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCECE0]">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCECE0] shadow-[0_2px_12px_rgba(17,93,63,0.06)]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
           <img

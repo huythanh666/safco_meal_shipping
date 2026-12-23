@@ -62,12 +62,9 @@ export default function CheckoutPage() {
     [items],
   );
   const idempotencyKeyRef = useRef<string>(createUuid());
-  const [idempotencyKeyDisplay, setIdempotencyKeyDisplay] = useState<string>('');
 
   useEffect(() => {
-    const nextKey = createUuid();
-    idempotencyKeyRef.current = nextKey;
-    setIdempotencyKeyDisplay(nextKey);
+    idempotencyKeyRef.current = createUuid();
   }, [cartFingerprint]);
 
   useEffect(() => {
@@ -168,9 +165,7 @@ export default function CheckoutPage() {
     } catch (err: any) {
       setError(err.message || 'Không thể đặt hàng, vui lòng thử lại');
       if (err.status === 409) {
-        const nextKey = createUuid();
-        idempotencyKeyRef.current = nextKey;
-        setIdempotencyKeyDisplay(nextKey);
+        idempotencyKeyRef.current = createUuid();
       }
       setSubmitting(false);
     }
@@ -202,7 +197,7 @@ export default function CheckoutPage() {
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F4EA] text-[#115D3F] text-xs font-semibold">
             <Lock className="w-3.5 h-3.5" />
-            Chống trùng đơn: {idempotencyKeyDisplay.slice(0, 8)}...
+            Đặt món an toàn · Xác nhận tức thì
           </div>
         </div>
 
