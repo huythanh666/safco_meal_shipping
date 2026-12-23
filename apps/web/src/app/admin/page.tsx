@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardList, DollarSign, ShoppingBag, Truck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, ClipboardList, DollarSign, Radio, ShoppingBag, Truck } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
+import { useAuth } from '@/components/Providers';
 import { ORDER_STATUS_META, OrderStatusBadge } from '@/components/StatusBadge';
 import { apiFetch, formatDateTime, formatVND } from '@/lib/api';
+import { playNewOrderChime, useOrderRealtime } from '@/lib/useOrderRealtime';
 import { Order, OrderStatus } from '@/lib/types';
 
 interface DashboardData {
@@ -26,27 +28,60 @@ interface DashboardData {
 }
 
 export default function AdminDashboardPage() {
+  const { user } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    apiFetch<DashboardData>('/admin/dashboard')
-      .then(setData)
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+  const loadDashboard = useCallback(async (opts: { silent?: boolean } = {}) => {
+    if (!opts.silent) setLoading(true);
+    try {
+      const res = await apiFetch<DashboardData>('/admin/dashboard');
+      setData(res);
+    } catch {
+      if (!opts.silent) setData(null);
+    } finally {
+      if (!opts.silent) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const { liveConnected } = useOrderRealtime({
+    streamPath: user ? '/orders/stream' : null,
+    enabled: Boolean(user),
+    onSync: () => loadDashboard({ silent: true }),
+    onOrderEvent: (ev) => {
+      if (ev.type === 'ORDER_CREATED') {
+        playNewOrderChime();
+      }
+    },
+  });
 
   return (
     <AdminShell
       title="Dashboard vận hành bếp"
       subtitle="Tổng quan doanh thu, đơn hàng, tồn kho suất ăn và đội ngũ Shipper"
       actions={
-        <Link
-          href="/admin/orders"
-          className="px-4 py-2 rounded-xl bg-[#115D3F] text-white text-sm font-bold hover:bg-[#0D4A32]"
-        >
-          Xử lý đơn mới ({data?.kpis.pendingOrders ?? 0})
-        </Link>
+        <div className="flex items-center gap-2">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+              liveConnected
+                ? 'bg-[#E6F4EA] text-[#115D3F] border-[#B8DEC4]'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${liveConnected ? 'text-emerald-600 animate-pulse' : ''}`} />
+            {liveConnected ? 'Trực tiếp' : 'Tự động làm mới'}
+          </span>
+          <Link
+            href="/admin/orders"
+            className="px-4 py-2 rounded-xl bg-[#115D3F] text-white text-sm font-bold hover:bg-[#0D4A32]"
+          >
+            Xử lý đơn mới ({data?.kpis.pendingOrders ?? 0})
+          </Link>
+        </div>
       }
     >
       {loading || !data ? (

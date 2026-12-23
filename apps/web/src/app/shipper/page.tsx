@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowRight, Bike, CheckCircle2, MapPin, Phone, Truck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Bell, Bike, CheckCircle2, MapPin, Phone, Radio, Truck, X } from 'lucide-react';
 import { useAuth } from '@/components/Providers';
 import { ShipperShell } from '@/components/ShipperShell';
 import { OrderStatusBadge, PAYMENT_STATUS_LABEL } from '@/components/StatusBadge';
 import { apiFetch, formatVND } from '@/lib/api';
+import { playNewOrderChime, useOrderRealtime } from '@/lib/useOrderRealtime';
 import { Order, ShipperStatus } from '@/lib/types';
 
 export default function ShipperAssignedOrdersPage() {
@@ -14,19 +15,30 @@ export default function ShipperAssignedOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadOrders = async () => {
-    setLoading(true);
+  const loadOrders = useCallback(async (opts: { silent?: boolean } = {}) => {
+    if (!opts.silent) setLoading(true);
     try {
       const list = await apiFetch<Order[]>('/shipper/orders');
       setOrders(list);
     } finally {
-      setLoading(false);
+      if (!opts.silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadOrders();
-  }, []);
+  }, [loadOrders]);
+
+  const { liveConnected, lastAlert, clearLastAlert } = useOrderRealtime({
+    streamPath: user ? '/orders/stream' : null,
+    enabled: Boolean(user),
+    onSync: () => loadOrders({ silent: true }),
+    onOrderEvent: (ev) => {
+      if (ev.type === 'ORDER_ASSIGNED') {
+        playNewOrderChime();
+      }
+    },
+  });
 
   const handlePickup = async (orderId: string) => {
     await apiFetch(`/shipper/orders/${orderId}/pickup`, { method: 'PATCH' });
@@ -47,17 +59,46 @@ export default function ShipperAssignedOrdersPage() {
       title="Danh sách đơn được giao"
       subtitle="Nhận suất cơm tại Bếp SAFCO và giao đúng giờ đến tay khách hàng"
       actions={
-        <select
-          value={user?.shipperStatus || 'AVAILABLE'}
-          onChange={(e) => handleChangeMyStatus(e.target.value as ShipperStatus)}
-          className="px-3 py-2 rounded-xl border border-[#B8DEC4] bg-[#E6F4EA] text-[#115D3F] text-xs font-bold"
-        >
-          <option value="AVAILABLE">Trạng thái: Sẵn sàng</option>
-          <option value="BUSY">Trạng thái: Đang đi giao</option>
-          <option value="OFFLINE">Trạng thái: Tạm nghỉ</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+              liveConnected
+                ? 'bg-[#E6F4EA] text-[#115D3F] border-[#B8DEC4]'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${liveConnected ? 'text-emerald-600 animate-pulse' : ''}`} />
+            {liveConnected ? 'Trực tiếp' : 'Tự động làm mới'}
+          </span>
+          <select
+            value={user?.shipperStatus || 'AVAILABLE'}
+            onChange={(e) => handleChangeMyStatus(e.target.value as ShipperStatus)}
+            className="px-3 py-2 rounded-xl border border-[#B8DEC4] bg-[#E6F4EA] text-[#115D3F] text-xs font-bold"
+          >
+            <option value="AVAILABLE">Trạng thái: Sẵn sàng</option>
+            <option value="BUSY">Trạng thái: Đang đi giao</option>
+            <option value="OFFLINE">Trạng thái: Tạm nghỉ</option>
+          </select>
+        </div>
       }
     >
+      {lastAlert && lastAlert.type === 'ORDER_ASSIGNED' && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[#115D3F] flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5 text-sm font-bold">
+            <Bell className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Bạn vừa được phân công đơn giao mới: {lastAlert.orderCode}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearLastAlert}
+            className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-800"
+            aria-label="Đóng thông báo"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Shipper Vehicle Identification Banner */}
       <div className="safco-card p-4 bg-[#F5FBF6] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

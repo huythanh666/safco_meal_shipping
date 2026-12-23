@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ChefHat, Clock, DollarSign, Flame, Lock, RefreshCw } from 'lucide-react';
+import { Bell, CheckCircle2, ChefHat, Clock, DollarSign, Flame, Lock, Radio, RefreshCw, X } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { useAuth } from '@/components/Providers';
 import { OrderStatusBadge } from '@/components/StatusBadge';
 import { apiFetch, formatDateTime, formatVND } from '@/lib/api';
+import { playNewOrderChime, useOrderRealtime } from '@/lib/useOrderRealtime';
 import { OrderStatus } from '@/lib/types';
 
 interface KitchenOrder {
@@ -53,29 +54,40 @@ export default function KitchenPortalPage() {
   const [data, setData] = useState<KitchenDashboard | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts: { silent?: boolean } = {}) => {
     try {
       const res = await apiFetch<KitchenDashboard>('/kitchen/dashboard');
       setData(res);
     } catch {
-      setData(null);
+      if (!opts.silent) setData(null);
     } finally {
-      setLoading(false);
+      if (!opts.silent) setLoading(false);
     }
   }, []);
 
+  const canAccessKitchen = Boolean(
+    user &&
+      (user.role === 'KITCHEN_STAFF' || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'),
+  );
+
   useEffect(() => {
-    if (
-      user &&
-      (user.role === 'KITCHEN_STAFF' || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN')
-    ) {
+    if (canAccessKitchen) {
       load();
-      const t = setInterval(load, 10000);
-      return () => clearInterval(t);
     } else if (!authLoading) {
       setLoading(false);
     }
-  }, [user, authLoading, load]);
+  }, [canAccessKitchen, authLoading, load]);
+
+  const { liveConnected, lastAlert, clearLastAlert } = useOrderRealtime({
+    streamPath: canAccessKitchen ? '/orders/stream' : null,
+    enabled: canAccessKitchen,
+    onSync: () => load({ silent: true }),
+    onOrderEvent: (ev) => {
+      if (ev.type === 'ORDER_CREATED') {
+        playNewOrderChime();
+      }
+    },
+  });
 
   const updateOrder = async (orderId: string, status: OrderStatus) => {
     await apiFetch(`/kitchen/orders/${orderId}/status`, {
@@ -123,13 +135,42 @@ export default function KitchenPortalPage() {
               Chỉ hiển thị đơn cần chế biến, số lượng suất ăn & định lượng nguyên liệu (ẩn toàn bộ giá vốn/lợi nhuận)
             </p>
           </div>
-          <button
-            onClick={load}
-            className="px-3.5 py-2 rounded-xl border border-[#DCECE0] bg-white text-xs font-bold text-[#115D3F] flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Cập nhật bếp
-          </button>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+                liveConnected
+                  ? 'bg-[#E6F4EA] text-[#115D3F] border-[#B8DEC4]'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              <Radio className={`w-3.5 h-3.5 ${liveConnected ? 'text-emerald-600 animate-pulse' : ''}`} />
+              {liveConnected ? 'Trực tiếp' : 'Tự động làm mới'}
+            </span>
+            <button
+              onClick={() => load()}
+              className="px-3.5 py-2 rounded-xl border border-[#DCECE0] bg-white text-xs font-bold text-[#115D3F] flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Cập nhật bếp
+            </button>
+          </div>
         </div>
+
+        {lastAlert && lastAlert.type === 'ORDER_CREATED' && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[#115D3F] flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-sm font-bold">
+              <Bell className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Bếp vừa nhận đơn hàng mới: {lastAlert.orderCode}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearLastAlert}
+              className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-800"
+              aria-label="Đóng thông báo"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {loading || !data ? (
           <div className="safco-card p-8 text-center text-slate-500">Đang tải dữ liệu bếp...</div>

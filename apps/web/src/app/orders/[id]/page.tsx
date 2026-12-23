@@ -27,6 +27,7 @@ import {
 } from '@/components/StatusBadge';
 import { apiFetch, formatDateTime, formatVND } from '@/lib/api';
 import { findGuestTokenByOrderId } from '@/lib/guestOrders';
+import { useOrderRealtime } from '@/lib/useOrderRealtime';
 import { Order } from '@/lib/types';
 
 const STEPS = [
@@ -73,11 +74,25 @@ function OrderTrackingContent() {
     }
   }, [params?.id, user, authLoading, tokenParam, phoneParam]);
 
+  const orderStreamPath = (() => {
+    if (!params?.id || authLoading) return null;
+    if (user) return `/orders/${params.id}/stream`;
+    const qs = new URLSearchParams();
+    if (tokenParam) qs.set('token', tokenParam);
+    if (phoneParam) qs.set('phone', phoneParam);
+    return `/orders/guest/${params.id}/stream?${qs.toString()}`;
+  })();
+
   useEffect(() => {
     loadOrder();
-    const timer = setInterval(loadOrder, 8000);
-    return () => clearInterval(timer);
   }, [loadOrder]);
+
+  useOrderRealtime({
+    streamPath: orderStreamPath,
+    enabled: Boolean(orderStreamPath),
+    onSync: loadOrder,
+    pollIntervalMs: 8000,
+  });
 
   const handleConfirmCancel = async (reason: string) => {
     if (!order) return;

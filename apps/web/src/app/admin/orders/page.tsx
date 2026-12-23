@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Building2, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, Building2, Radio, RefreshCw, Search, X } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
 import { CancelOrderModal } from '@/components/CancelOrderModal';
 import { useAuth } from '@/components/Providers';
 import { OrderStatusBadge } from '@/components/StatusBadge';
 import { apiFetch, formatDateTime, formatVND } from '@/lib/api';
+import { playNewOrderChime, useOrderRealtime } from '@/lib/useOrderRealtime';
 import { Branch, Order, OrderStatus } from '@/lib/types';
 
 interface ShipperOption {
@@ -31,30 +32,44 @@ export default function AdminOrdersPage() {
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  const loadOrders = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (statusFilter) params.set('status', statusFilter);
-      if (search.trim()) params.set('search', search.trim());
-      if (branchFilter) params.set('branchId', branchFilter);
+  const loadOrders = useCallback(
+    async (opts: { silent?: boolean } = {}) => {
+      if (!opts.silent) setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (statusFilter) params.set('status', statusFilter);
+        if (search.trim()) params.set('search', search.trim());
+        if (branchFilter) params.set('branchId', branchFilter);
 
-      const [orderList, shipperList, branchList] = await Promise.all([
-        apiFetch<Order[]>(`/admin/orders?${params.toString()}`),
-        apiFetch<ShipperOption[]>(`/admin/shippers${branchFilter ? `?branchId=${branchFilter}` : ''}`),
-        user?.role === 'SUPER_ADMIN' ? apiFetch<Branch[]>('/branches') : Promise.resolve([]),
-      ]);
-      setOrders(orderList);
-      setShippers(shipperList);
-      setBranches(branchList);
-    } finally {
-      setLoading(false);
-    }
-  };
+        const [orderList, shipperList, branchList] = await Promise.all([
+          apiFetch<Order[]>(`/admin/orders?${params.toString()}`),
+          apiFetch<ShipperOption[]>(`/admin/shippers${branchFilter ? `?branchId=${branchFilter}` : ''}`),
+          user?.role === 'SUPER_ADMIN' ? apiFetch<Branch[]>('/branches') : Promise.resolve([]),
+        ]);
+        setOrders(orderList);
+        setShippers(shipperList);
+        setBranches(branchList);
+      } finally {
+        if (!opts.silent) setLoading(false);
+      }
+    },
+    [statusFilter, search, branchFilter, user?.role],
+  );
 
   useEffect(() => {
     loadOrders();
-  }, [statusFilter, branchFilter]);
+  }, [loadOrders]);
+
+  const { liveConnected, lastAlert, clearLastAlert } = useOrderRealtime({
+    streamPath: user ? '/orders/stream' : null,
+    enabled: Boolean(user),
+    onSync: () => loadOrders({ silent: true }),
+    onOrderEvent: (ev) => {
+      if (ev.type === 'ORDER_CREATED') {
+        playNewOrderChime();
+      }
+    },
+  });
 
   const updateStatus = async (orderId: string, status: OrderStatus) => {
     await apiFetch(`/admin/orders/${orderId}/status`, {
@@ -96,7 +111,50 @@ export default function AdminOrdersPage() {
           ? 'Theo dõi và điều phối đơn hàng toàn hệ thống các chi nhánh'
           : `Đơn hàng thuộc ${user?.branchName || 'chi nhánh phụ trách'}`
       }
+      actions={
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+              liveConnected
+                ? 'bg-[#E6F4EA] text-[#115D3F] border-[#B8DEC4]'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${liveConnected ? 'text-emerald-600 animate-pulse' : ''}`} />
+            {liveConnected ? 'Đang cập nhật trực tiếp' : 'Tự động làm mới'}
+          </span>
+          <button
+            type="button"
+            onClick={() => loadOrders()}
+            className="px-3 py-1.5 rounded-xl border border-[#DCECE0] bg-white text-xs font-bold text-[#115D3F] flex items-center gap-1"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Làm mới
+          </button>
+        </div>
+      }
     >
+      {lastAlert && lastAlert.type === 'ORDER_CREATED' && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[#115D3F] flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5 text-sm font-bold">
+            <Bell className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              Có đơn hàng mới vừa đặt: <span className="underline">{lastAlert.orderCode}</span>
+              {typeof lastAlert.totalAmount === 'number'
+                ? ` — ${formatVND(lastAlert.totalAmount)}`
+                : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={clearLastAlert}
+            className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-800"
+            aria-label="Đóng thông báo"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="safco-card p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -137,7 +195,7 @@ export default function AdminOrdersPage() {
           <option value="CANCELLED">Đã hủy</option>
         </select>
         <button
-          onClick={loadOrders}
+          onClick={() => loadOrders()}
           className="px-4 py-2 rounded-xl bg-[#115D3F] text-white text-sm font-bold"
         >
           Lọc

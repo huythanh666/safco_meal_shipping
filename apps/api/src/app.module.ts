@@ -2,6 +2,7 @@ import { Controller, Get, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { AuditModule } from './common/audit.module';
+import { OrderEventsModule } from './common/order-events.module';
 import { RedisRateLimitGuard } from './common/auth-guards';
 import { MenuModule } from './menu/menu.module';
 import { OrdersModule } from './orders/orders.module';
@@ -55,6 +56,7 @@ export class HealthController {
     PrismaModule,
     RedisModule,
     AuditModule,
+    OrderEventsModule,
     AuthModule,
     MenuModule,
     OrdersModule,

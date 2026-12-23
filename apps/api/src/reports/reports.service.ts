@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   ExpenseCategory,
@@ -16,6 +17,7 @@ import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validato
 import { Type } from 'class-transformer';
 import { AuditService } from '../common/audit.module';
 import { AuthUser } from '../common/auth-guards';
+import { OrderEventsService } from '../common/order-events.module';
 import { PrismaService } from '../prisma/prisma.module';
 
 export type DatePreset =
@@ -63,6 +65,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly orderEvents?: OrderEventsService,
   ) {}
 
   resolveDateRange(preset: DatePreset = 'today', fromStr?: string, toStr?: string) {
@@ -615,6 +618,15 @@ export class ReportsService {
       entityType: 'Order',
       entityId: order.id,
       metadata: { orderCode: order.orderCode, from: order.status, to: dto.status },
+    });
+
+    this.orderEvents?.emit({
+      type: 'ORDER_UPDATED',
+      orderId: updated.id,
+      orderCode: updated.orderCode,
+      branchId: order.branchId,
+      status: updated.status,
+      shipperId: order.shipperId,
     });
 
     return updated;

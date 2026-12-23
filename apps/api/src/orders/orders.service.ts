@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   DeliveryStatus,
@@ -20,6 +21,7 @@ import {
 import { randomUUID } from 'crypto';
 import { AuditService } from '../common/audit.module';
 import { AuthUser } from '../common/auth-guards';
+import { OrderEventsService } from '../common/order-events.module';
 import { PrismaService } from '../prisma/prisma.module';
 import { RedisService } from '../redis/redis.module';
 import {
@@ -47,6 +49,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly audit: AuditService,
+    @Optional() private readonly orderEvents?: OrderEventsService,
   ) {}
 
   private generateOrderCode(): string {
@@ -420,6 +423,15 @@ export class OrdersService {
       await this.redis.bumpMenuVersion();
       await this.redis.setJson(cacheKey, safeOrder, this.IDEMPOTENCY_CACHE_TTL);
 
+      this.orderEvents?.emit({
+        type: 'ORDER_CREATED',
+        orderId: createdOrder.id,
+        orderCode: createdOrder.orderCode,
+        branchId,
+        status: createdOrder.status,
+        totalAmount: createdOrder.totalAmount,
+      });
+
       return { order: safeOrder, idempotentReplay: false };
     } catch (error) {
       if (
@@ -689,6 +701,14 @@ export class OrdersService {
     });
 
     await this.redis.bumpMenuVersion();
+    this.orderEvents?.emit({
+      type: 'ORDER_CANCELLED',
+      orderId: updatedOrder.id,
+      orderCode: updatedOrder.orderCode,
+      branchId: updatedOrder.branchId,
+      status: updatedOrder.status,
+      shipperId: updatedOrder.shipperId,
+    });
     return updatedOrder;
   }
 
@@ -766,6 +786,15 @@ export class OrdersService {
       entityType: 'Order',
       entityId: order.id,
       metadata: { orderCode: order.orderCode, from: order.status, to: dto.status },
+    });
+
+    this.orderEvents?.emit({
+      type: 'ORDER_UPDATED',
+      orderId: updated.id,
+      orderCode: updated.orderCode,
+      branchId: updated.branchId,
+      status: updated.status,
+      shipperId: updated.shipperId,
     });
 
     return this.sanitizeOrderForRole(
@@ -862,6 +891,15 @@ export class OrdersService {
       metadata: { orderCode: updated.orderCode, shipperId: dto.shipperId },
     });
 
+    this.orderEvents?.emit({
+      type: 'ORDER_ASSIGNED',
+      orderId: updated.id,
+      orderCode: updated.orderCode,
+      branchId: updated.branchId,
+      status: updated.status,
+      shipperId: updated.shipperId,
+    });
+
     return this.sanitizeOrderForRole(
       updated,
       this.canSeeCost(requester.role, requester.permissions),
@@ -939,6 +977,15 @@ export class OrdersService {
       entityType: 'Order',
       entityId: updated.id,
       metadata: { orderCode: updated.orderCode },
+    });
+
+    this.orderEvents?.emit({
+      type: 'ORDER_UPDATED',
+      orderId: updated.id,
+      orderCode: updated.orderCode,
+      branchId: updated.branchId,
+      status: updated.status,
+      shipperId,
     });
 
     return this.sanitizeOrderForRole(updated, false);
@@ -1022,6 +1069,15 @@ export class OrdersService {
       entityType: 'Order',
       entityId: completed.id,
       metadata: { orderCode: completed.orderCode, deliveryNote: completed.deliveryNote },
+    });
+
+    this.orderEvents?.emit({
+      type: 'ORDER_UPDATED',
+      orderId: completed.id,
+      orderCode: completed.orderCode,
+      branchId: completed.branchId,
+      status: completed.status,
+      shipperId,
     });
 
     return this.sanitizeOrderForRole(completed, false);

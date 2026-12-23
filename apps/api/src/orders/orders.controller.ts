@@ -3,15 +3,18 @@ import {
   Controller,
   Get,
   Headers,
+  MessageEvent,
   Param,
   Patch,
   Post,
   Query,
   Res,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
 import { OrderStatus, RoleCode } from '@prisma/client';
 import type { Response } from 'express';
+import { Observable } from 'rxjs';
 import {
   AuthUser,
   CurrentUser,
@@ -19,6 +22,7 @@ import {
   Roles,
   RolesGuard,
 } from '../common/auth-guards';
+import { OrderEventsService } from '../common/order-events.module';
 import {
   AssignShipperDto,
   CancelOrderDto,
@@ -30,7 +34,10 @@ import { OrdersService } from './orders.service';
 
 @Controller()
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly orderEvents: OrderEventsService,
+  ) {}
 
   // --- Public Guest Patient Ordering & Tracking (NO LOGIN REQUIRED) ---
   @Post('orders/guest')
@@ -62,6 +69,16 @@ export class OrdersController {
     return this.ordersService.getGuestOrderDetail(id, token, phone);
   }
 
+  @Sse('orders/guest/:id/stream')
+  async streamGuestOrder(
+    @Param('id') id: string,
+    @Query('token') token?: string,
+    @Query('phone') phone?: string,
+  ): Promise<Observable<MessageEvent>> {
+    await this.ordersService.getGuestOrderDetail(id, token, phone);
+    return this.orderEvents.streamForOrder(id);
+  }
+
   @Post('orders/guest/:id/cancel')
   cancelGuestOrder(@Param('id') id: string, @Body() dto: CancelOrderDto) {
     return this.ordersService.cancelGuestOrder(
@@ -91,10 +108,33 @@ export class OrdersController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Sse('orders/stream')
+  @Roles(
+    RoleCode.SUPER_ADMIN,
+    RoleCode.ADMIN,
+    RoleCode.ACCOUNTANT,
+    RoleCode.KITCHEN_STAFF,
+    RoleCode.SHIPPER,
+  )
+  streamStaffOrders(@CurrentUser() user: AuthUser): Observable<MessageEvent> {
+    return this.orderEvents.streamForUser(user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get('orders/my')
   @Roles(RoleCode.CUSTOMER, RoleCode.ADMIN, RoleCode.SUPER_ADMIN)
   getMyOrders(@CurrentUser() user: AuthUser, @Query('status') status?: OrderStatus) {
     return this.ordersService.getMyOrders(user.id, status);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Sse('orders/:id/stream')
+  async streamOrderDetail(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<Observable<MessageEvent>> {
+    await this.ordersService.getOrderDetail(id, user);
+    return this.orderEvents.streamForOrder(id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
