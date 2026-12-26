@@ -32,6 +32,10 @@ export class CreateOrderDto {
   @IsUUID('all', { message: 'branchId phải là UUID hợp lệ' })
   branchId?: string;
 
+  @IsOptional()
+  @IsString()
+  branchCode?: string;
+
   @IsArray()
   @ArrayMinSize(1, { message: 'Vui lòng chọn ít nhất 1 phần ăn' })
   @ValidateNested({ each: true })

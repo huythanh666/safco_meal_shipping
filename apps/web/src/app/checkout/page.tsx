@@ -8,6 +8,7 @@ import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { useAuth, useCart } from '@/components/Providers';
 import { apiFetch, apiFetchWithMeta, formatVND } from '@/lib/api';
+import { readLockedBranch } from '@/lib/branchContext';
 import { saveGuestOrderRef } from '@/lib/guestOrders';
 import { Branch, Order, PaymentMethod } from '@/lib/types';
 
@@ -38,6 +39,7 @@ export default function CheckoutPage() {
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
+  const [lockedBranch, setLockedBranch] = useState<Branch | null>(null);
   const [receiverName, setReceiverName] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -68,9 +70,22 @@ export default function CheckoutPage() {
   }, [cartFingerprint]);
 
   useEffect(() => {
+    const locked = readLockedBranch();
+    if (locked) {
+      setLockedBranch(locked);
+      setBranchId(locked.id);
+    }
     apiFetch<Branch[]>('/branches')
       .then((list) => {
         setBranches(list);
+        if (locked) {
+          const fresh = list.find((b) => b.id === locked.id || b.code === locked.code);
+          if (fresh) {
+            setLockedBranch(fresh);
+            setBranchId(fresh.id);
+            return;
+          }
+        }
         if (list.length > 0 && !branchId) {
           setBranchId(list[0].id);
         }
@@ -224,34 +239,24 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              <div className="safco-card p-5 space-y-3">
-                <h2 className="font-extrabold text-lg text-[#115D3F] flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-[#72AC48]" /> 1. Chọn Bếp phục vụ (Không bắt buộc)
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {branches.map((b) => (
-                    <button
-                      type="button"
-                      key={b.id}
-                      onClick={() => {
-                        setBranchId(b.id);
-                        setAppliedPromo(null);
-                      }}
-                      className={`p-3 rounded-xl border text-left transition-all ${
-                        branchId === b.id
-                          ? 'border-[#115D3F] bg-[#E6F4EA] ring-1 ring-[#115D3F]'
-                          : 'border-slate-200 hover:border-[#72AC48]'
-                      }`}
-                    >
-                      <p className="font-bold text-xs text-[#115D3F]">{b.code}</p>
-                      <p className="font-semibold text-sm text-slate-900 mt-0.5">{b.name}</p>
-                    </button>
-                  ))}
+              {lockedBranch && (
+                <div className="safco-card p-4 bg-[#F5FBF6] border-[#B8DEC4] flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#115D3F] text-white flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase text-[#5C9334]">
+                      Chi nhánh tiếp nhận đơn
+                    </p>
+                    <p className="text-sm font-extrabold text-[#115D3F] truncate">
+                      {lockedBranch.name} ({lockedBranch.code})
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="safco-card p-5 space-y-4">
-                <h2 className="font-extrabold text-lg text-[#115D3F]">2. Thông tin nhận món</h2>
+                <h2 className="font-extrabold text-lg text-[#115D3F]">Thông tin nhận món</h2>
 
                 {user?.addresses && user.addresses.length > 0 && (
                   <div className="flex flex-wrap gap-2">
@@ -341,7 +346,7 @@ export default function CheckoutPage() {
               </div>
 
               <div className="safco-card p-5 space-y-3">
-                <h2 className="font-extrabold text-lg text-[#115D3F]">3. Phương thức thanh toán</h2>
+                <h2 className="font-extrabold text-lg text-[#115D3F]">Phương thức thanh toán</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
                     {

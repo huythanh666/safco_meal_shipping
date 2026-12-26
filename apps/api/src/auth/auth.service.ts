@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -287,6 +288,23 @@ export class AuthService {
       where: { isActive: true },
       orderBy: { code: 'asc' },
     });
+  }
+
+  async getPublicBranch(codeOrId: string) {
+    const clean = codeOrId.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
+    const branch = await this.prisma.branch.findFirst({
+      where: {
+        isActive: true,
+        ...(isUuid
+          ? { OR: [{ id: clean }, { code: { equals: clean, mode: 'insensitive' } }] }
+          : { code: { equals: clean, mode: 'insensitive' } }),
+      },
+    });
+    if (!branch) {
+      throw new NotFoundException('Không tìm thấy chi nhánh đang hoạt động');
+    }
+    return branch;
   }
 
   private signToken(userId: string, email: string, role: RoleCode) {

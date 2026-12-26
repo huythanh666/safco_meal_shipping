@@ -18,6 +18,11 @@ export class AuthController {
     return this.authService.listPublicBranches();
   }
 
+  @Get('branches/:codeOrId')
+  getPublicBranch(@Param('codeOrId') codeOrId: string) {
+    return this.authService.getPublicBranch(codeOrId);
+  }
+
   @Post('auth/register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);

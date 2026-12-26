@@ -16,7 +16,8 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { readLockedBranch } from '@/lib/branchContext';
 import { useAuth, useCart } from './Providers';
 
 export function Navbar() {
@@ -25,6 +26,12 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const { totalCount } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [homeHref, setHomeHref] = useState('/');
+
+  useEffect(() => {
+    const locked = readLockedBranch();
+    setHomeHref(locked ? `/b/${encodeURIComponent(locked.code)}` : '/');
+  }, [pathname]);
 
   const handleLogout = () => {
     logout();
@@ -33,7 +40,9 @@ export function Navbar() {
 
   const navLinkCls = (href: string) =>
     `px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-      pathname === href || (href !== '/' && pathname.startsWith(href))
+      pathname === href ||
+      (href === homeHref && pathname.startsWith('/b/')) ||
+      (href !== '/' && !href.startsWith('/b/') && pathname.startsWith(href))
         ? 'bg-[#E6F4EA] text-[#115D3F] font-semibold'
         : 'text-slate-700 hover:bg-[#F2F9F4] hover:text-[#115D3F]'
     }`;
@@ -41,7 +50,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCECE0] shadow-[0_2px_12px_rgba(17,93,63,0.06)]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <Link href="/" className="flex items-center gap-2.5 shrink-0">
+        <Link href={homeHref} className="flex items-center gap-2.5 shrink-0">
           <img
             src="/images/logo_safco.png"
             alt="SAFCO Fine Foods"
@@ -59,7 +68,7 @@ export function Navbar() {
 
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-1">
-          <Link href="/" className={navLinkCls('/')}>
+          <Link href={homeHref} className={navLinkCls(homeHref)}>
             Đặt cơm nhanh
           </Link>
           <Link href="/menu" className={navLinkCls('/menu')}>
@@ -186,7 +195,7 @@ export function Navbar() {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="md:hidden border-t border-[#DCECE0] bg-white px-4 py-3 space-y-1.5 shadow-lg">
-          <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
+          <Link href={homeHref} onClick={() => setMobileOpen(false)} className="flex items-center px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">
             Đặt cơm nhanh
           </Link>
           <Link href="/menu" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-semibold text-slate-800 hover:bg-[#F2F9F4]">

@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  MapPin,
   Minus,
   Phone,
   Plus,
@@ -34,6 +35,7 @@ import {
   readMenuCache,
   writeMenuCache,
 } from '@/lib/api';
+import { clearLockedBranch, saveLockedBranch } from '@/lib/branchContext';
 import { saveGuestOrderRef } from '@/lib/guestOrders';
 import { Branch, Category, Food, Order, PaymentMethod } from '@/lib/types';
 
@@ -75,8 +77,12 @@ export interface InitialMenuPayload {
 
 export function QuickOrderClient({
   initialData = null,
+  lockedBranch = null,
+  requestedBranchCode,
 }: {
   initialData?: InitialMenuPayload | null;
+  lockedBranch?: Branch | null;
+  requestedBranchCode?: string;
 }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -96,6 +102,7 @@ export function QuickOrderClient({
   const [categories, setCategories] = useState<Category[]>(initialData?.categories || []);
   const [foods, setFoods] = useState<Food[]>(initialData?.foods || []);
   const [branches, setBranches] = useState<Branch[]>(initialData?.branches || []);
+  const [activeBranch, setActiveBranch] = useState<Branch | null>(lockedBranch);
   const [selectedCat, setSelectedCat] = useState('all');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'compact'>('grid');
@@ -106,7 +113,9 @@ export function QuickOrderClient({
   const [syncFailed, setSyncFailed] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const [branchId, setBranchId] = useState(initialData?.branches?.[0]?.id || '');
+  const [branchId, setBranchId] = useState(
+    lockedBranch?.id || initialData?.branches?.[0]?.id || '',
+  );
   const [receiverPhone, setReceiverPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [receiverName, setReceiverName] = useState('');
@@ -144,6 +153,33 @@ export function QuickOrderClient({
     }
   }, [user]);
 
+  const resolveTargetBranch = useCallback(
+    (branchList: Branch[]): Branch | null => {
+      if (lockedBranch) return lockedBranch;
+      const target = requestedBranchCode?.trim().toLowerCase();
+      if (!target) return null;
+      return (
+        branchList.find(
+          (b) => b.code.toLowerCase() === target || b.id.toLowerCase() === target,
+        ) || null
+      );
+    },
+    [lockedBranch, requestedBranchCode],
+  );
+
+  useEffect(() => {
+    if (!requestedBranchCode) {
+      clearLockedBranch();
+      return;
+    }
+    const matched = resolveTargetBranch(branches);
+    if (matched) {
+      setActiveBranch(matched);
+      setBranchId(matched.id);
+      saveLockedBranch(matched);
+    }
+  }, [requestedBranchCode, branches, resolveTargetBranch]);
+
   const loadLiveMenu = useCallback(
     (signal: AbortSignal) => {
       setSyncingLive(true);
@@ -169,7 +205,12 @@ export function QuickOrderClient({
           setCategories(cats);
           setFoods(foodsRes.items);
           setBranches(branchList);
-          if (branchList.length > 0) {
+          const matched = resolveTargetBranch(branchList);
+          if (matched) {
+            setActiveBranch(matched);
+            setBranchId(matched.id);
+            saveLockedBranch(matched);
+          } else if (branchList.length > 0 && !requestedBranchCode) {
             setBranchId((prev) => prev || branchList[0].id);
           }
           writeMenuCache({ categories: cats, foods: foodsRes.items, branches: branchList });
@@ -186,7 +227,7 @@ export function QuickOrderClient({
           setSyncingLive(false);
         });
     },
-    [],
+    [resolveTargetBranch, requestedBranchCode],
   );
 
   useEffect(() => {
@@ -197,7 +238,12 @@ export function QuickOrderClient({
         setCategories(cached.categories);
         setFoods(cached.foods);
         setBranches(cached.branches);
-        if (cached.branches.length > 0) {
+        const matched = resolveTargetBranch(cached.branches);
+        if (matched) {
+          setActiveBranch(matched);
+          setBranchId(matched.id);
+          saveLockedBranch(matched);
+        } else if (cached.branches.length > 0 && !requestedBranchCode) {
           setBranchId((prev) => prev || cached.branches[0].id);
         }
         setLoadingMenu(false);
@@ -207,7 +253,7 @@ export function QuickOrderClient({
     const controller = new AbortController();
     loadLiveMenu(controller.signal);
     return () => controller.abort();
-  }, [hasInitial, loadLiveMenu, reloadNonce]);
+  }, [hasInitial, loadLiveMenu, reloadNonce, resolveTargetBranch, requestedBranchCode]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -265,7 +311,8 @@ export function QuickOrderClient({
           'Idempotency-Key': idempotencyKeyRef.current,
         },
         body: JSON.stringify({
-          branchId: branchId || undefined,
+          branchId: activeBranch?.id || branchId || undefined,
+          branchCode: activeBranch?.code || requestedBranchCode || undefined,
           items: cartItems.map((i) => ({
             foodId: i.foodId,
             quantity: i.quantity,
@@ -344,6 +391,22 @@ export function QuickOrderClient({
           )}
         </div>
       </div>
+
+      {activeBranch && (
+        <div className="px-3 py-2 rounded-xl bg-[#E6F4EA] border border-[#B8DEC4] flex items-center gap-2 text-xs text-[#115D3F]">
+          <MapPin className="w-4 h-4 text-[#5C9334] shrink-0" />
+          <div className="min-w-0">
+            <span className="font-semibold">Đặt tại chi nhánh: </span>
+            <strong className="font-extrabold">{activeBranch.name}</strong>
+          </div>
+        </div>
+      )}
+
+      {!loadingMenu && !syncingLive && requestedBranchCode && !activeBranch && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          Mã chi nhánh <strong>{requestedBranchCode}</strong> không tồn tại hoặc tạm ngưng. Đơn sẽ chuyển về bếp mặc định.
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
@@ -468,24 +531,6 @@ export function QuickOrderClient({
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm min-h-[42px]"
               />
             </div>
-            {branches.length > 1 && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Bếp phục vụ
-                </label>
-                <select
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm min-h-[42px]"
-                >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Khung giờ nhận
@@ -581,7 +626,9 @@ export function QuickOrderClient({
           <div className="space-y-0.5">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#C5F29E]">
               <HeartPulse className="w-3.5 h-3.5" />
-              SAFCO FINE FOODS · SUẤT ĂN DINH DƯỠNG CHUẨN SẠCH
+              {activeBranch
+                ? `CHI NHÁNH: ${activeBranch.name.toUpperCase()} (${activeBranch.code})`
+                : 'SAFCO FINE FOODS · SUẤT ĂN DINH DƯỠNG CHUẨN SẠCH'}
             </div>
             <h1 className="text-lg sm:text-2xl font-extrabold leading-snug">
               Bữa ăn ấm nóng, trọn vị yêu thương

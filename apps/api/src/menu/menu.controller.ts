@@ -8,8 +8,10 @@ import {
   Post,
   Query,
   Res,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { RoleCode } from '@prisma/client';
 import type { Response } from 'express';
 import {
@@ -115,6 +117,47 @@ export class MenuController {
   @Delete('admin/foods/:id')
   adminDeleteFood(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.menuService.adminDeleteFood(user, id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN)
+  @RequirePermissions('foods.manage')
+  @Post('admin/uploads/cloudinary-signature')
+  createCloudinarySignature() {
+    let cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    let apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    let apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+    const rawUrl = process.env.CLOUDINARY_URL?.trim();
+    if (rawUrl) {
+      try {
+        const parsed = new URL(rawUrl);
+        cloudName = cloudName || parsed.hostname;
+        apiKey = apiKey || decodeURIComponent(parsed.username);
+        apiSecret = apiSecret || decodeURIComponent(parsed.password);
+      } catch {
+        throw new ServiceUnavailableException('Cấu hình CLOUDINARY_URL trên máy chủ không hợp lệ.');
+      }
+    }
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      throw new ServiceUnavailableException(
+        'Máy chủ chưa cấu hình CLOUDINARY_URL để tải ảnh lên Cloudinary.',
+      );
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'safco-foods';
+    const paramsToSign = `folder=${folder}&timestamp=${timestamp}`;
+    const signature = createHash('sha1').update(`${paramsToSign}${apiSecret}`).digest('hex');
+
+    return {
+      cloudName,
+      apiKey,
+      timestamp,
+      folder,
+      signature,
+    };
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

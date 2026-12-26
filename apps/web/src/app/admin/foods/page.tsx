@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Edit3, FolderPlus, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react';
+import { Edit3, FolderPlus, ImagePlus, Loader2, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { apiFetch, formatVND } from '@/lib/api';
@@ -45,6 +45,8 @@ export default function AdminFoodsPage() {
     name: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   const [form, setForm] = useState({
     categoryId: '',
@@ -90,6 +92,60 @@ export default function AdminFoodsPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleUploadFoodImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadError('');
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP...).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('Ảnh tối đa 10 MB.');
+      return;
+    }
+
+    setUploadingImage(true);
+    try {
+      const sig = await apiFetch<{
+        cloudName: string;
+        apiKey: string;
+        timestamp: number;
+        folder: string;
+        signature: string;
+      }>('/admin/uploads/cloudinary-signature', { method: 'POST' });
+
+      const body = new FormData();
+      body.append('file', file);
+      body.append('api_key', sig.apiKey);
+      body.append('timestamp', String(sig.timestamp));
+      body.append('signature', sig.signature);
+      body.append('folder', sig.folder);
+
+      const uploadRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`,
+        { method: 'POST', body },
+      );
+      const uploaded = await uploadRes.json().catch(() => null);
+      if (!uploadRes.ok || !uploaded?.secure_url) {
+        throw new Error(uploaded?.error?.message || 'Không thể tải ảnh lên Cloudinary');
+      }
+
+      if (editingFood) {
+        setEditingFood((prev) => (prev ? { ...prev, imageUrl: uploaded.secure_url } : prev));
+      } else {
+        setForm((prev) => ({ ...prev, imageUrl: uploaded.secure_url }));
+      }
+      setNotice('Đã tải ảnh món ăn lên Cloudinary thành công.');
+    } catch (err: any) {
+      setUploadError(err?.message || 'Lỗi tải ảnh lên Cloudinary');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleAdjustStock = async (foodId: string, nextStock: number) => {
     await apiFetch(`/admin/foods/${foodId}/stock`, {
@@ -630,18 +686,59 @@ export default function AdminFoodsPage() {
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">URL hình ảnh</label>
-              <input
-                required
-                value={editingFood ? editingFood.imageUrl : form.imageUrl}
-                onChange={(e) =>
-                  editingFood
-                    ? setEditingFood({ ...editingFood, imageUrl: e.target.value })
-                    : setForm({ ...form, imageUrl: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-              />
+            <div className="sm:col-span-2 space-y-2">
+              <label className="block text-xs font-semibold text-slate-600">
+                Hình ảnh món ăn (Tải từ máy qua Cloudinary hoặc dán link)
+              </label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <img
+                  src={editingFood ? editingFood.imageUrl : form.imageUrl}
+                  alt="Xem trước ảnh món"
+                  className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-emerald-50 shrink-0"
+                />
+                <div className="flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                        uploadingImage
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                          : 'bg-[#E6F4EA] hover:bg-[#115D3F] text-[#115D3F] hover:text-white border-[#B8DEC4]'
+                      }`}
+                    >
+                      {uploadingImage ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang tải lên Cloudinary...
+                        </>
+                      ) : (
+                        <>
+                          <ImagePlus className="w-3.5 h-3.5" /> Chọn ảnh từ máy
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingImage}
+                        onChange={handleUploadFoodImage}
+                        className="hidden"
+                      />
+                    </label>
+                    {uploadError && (
+                      <span className="text-xs font-semibold text-red-600">{uploadError}</span>
+                    )}
+                  </div>
+                  <input
+                    required
+                    value={editingFood ? editingFood.imageUrl : form.imageUrl}
+                    onChange={(e) =>
+                      editingFood
+                        ? setEditingFood({ ...editingFood, imageUrl: e.target.value })
+                        : setForm({ ...form, imageUrl: e.target.value })
+                    }
+                    placeholder="https://res.cloudinary.com/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                  />
+                </div>
+              </div>
             </div>
           </div>
           <div>

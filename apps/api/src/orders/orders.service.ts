@@ -199,6 +199,13 @@ export class OrdersService {
           select: { id: true },
         });
         if (!branch) throw new BadRequestException('Chi nhánh xử lý không tồn tại hoặc tạm ngưng');
+      } else if (dto.branchCode?.trim()) {
+        const branch = await this.prisma.branch.findFirst({
+          where: { code: { equals: dto.branchCode.trim(), mode: 'insensitive' }, isActive: true },
+          select: { id: true },
+        });
+        if (!branch) throw new BadRequestException('Chi nhánh xử lý không tồn tại hoặc tạm ngưng');
+        branchId = branch.id;
       } else {
         const defaultBranch = await this.prisma.branch.findFirst({
           where: { isActive: true },
